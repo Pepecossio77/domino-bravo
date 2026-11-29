@@ -1082,7 +1082,13 @@ if (typeof module !== 'undefined') module.exports = E;
     return h;
   }
   var PL = [[0, 'Principiante'], [1050, 'Aficionado'], [1150, 'Jugador'], [1300, 'Experto'], [1500, 'Maestro'], [1800, 'Gran Maestro']];
-  var DELTA = { facil: [5, -15], medio: [10, -10], experto: [20, -5], leyenda: [30, -3] };
+  // Rating tipo Elo (29 nov 2026): cada nivel de rivales tiene un rating fijo; se gana o pierde según quién era favorito.
+  var BOT_ELO = { facil: 900, medio: 1150, experto: 1400, leyenda: 1700 }, ELO_K = 24;
+  function eloDelta(mine, lvId, won) {
+    var opp = BOT_ELO[lvId] || 1150, exp = 1 / (1 + Math.pow(10, (opp - mine) / 400));
+    var d = Math.round(ELO_K * ((won ? 1 : 0) - exp));
+    return won ? Math.max(1, d) : Math.min(-1, d);
+  }
   var MESAS = [
     { id: 'domingo', name: 'Una tarde de domingo', sw: ['#bd7d36', '#875320', '#efe8d8'] },
     { id: 'acera', name: 'En la acera del barrio', coins: 300, sw: ['#8c8f94', '#5d6065', '#d8d2c2'] },
@@ -1701,7 +1707,7 @@ if (typeof module !== 'undefined') module.exports = E;
   function humanPass() {
     var H = G.H;
     if (H.over || H.turn !== 0 || E.canPlay(H, 0)) return;
-    if (G.mp) { if (!MP.pending && !MP.auto) mpSend({ t: 'pass', s: MP.k }); return; }
+    if (G.mp) { if (!MP.pending && !MP.mine && !MP.auto) mpSend({ t: 'pass', s: MP.k }, null, true); return; }
     var ev = E.passTurn(H, 0);
     comboSt = 0; passHit();
     callTarget = null; callMode = false; waitArm = false; sel = null; lastMsg = 'Pasaste. ';
@@ -1820,8 +1826,8 @@ if (typeof module !== 'undefined') module.exports = E;
       lines.push('10 monedas por terminar la partida.');
     }
     var dl = dailyLine(); if (dl) lines.push(dl);
-    var d = DELTA[lv.id] || [5, -15], oldR = P.rating, oldL = plOf(oldR)[1];
-    P.rating = Math.max(0, oldR + (won ? d[0] : d[1]));
+    var oldR = P.rating, oldL = plOf(oldR)[1];
+    P.rating = Math.max(0, oldR + eloDelta(oldR, lv.id, won));
     var df = P.rating - oldR, newL = plOf(P.rating)[1];
     lines.push('Puntaje de rating: ' + oldR + ' → ' + P.rating + ' (' + (df >= 0 ? '+' : '−') + Math.abs(df) + ').');
     if (newL !== oldL) lines.push((df > 0 ? 'Subiste' : 'Bajaste') + ' al rating ' + newL + '.');
@@ -2053,7 +2059,7 @@ if (typeof module !== 'undefined') module.exports = E;
       '<div><b>' + P.bhit + ' de ' + (P.bhit + P.bmiss) + '</b><span>cantos de mano</span></div></div>' +
       '<h3>Ratings de jugador</h3><ol class="ranks">' + PL.map(function (r) {
         return '<li class="' + (P.rating >= r[0] ? 'has' : '') + '"><span>' + r[1] + '</span><em>' + r[0] + '</em></li>';
-      }).join('') + '</ol><p class="note">Ganar suma: Fácil +5, Medio +10, Experto +20, Leyendas +30. Perder resta: 15, 10, 5 y 3. Tus puntos de rating son aparte del prestigio y de las monedas.</p>' +
+      }).join('') + '</ol><p class="note">Funciona como en el ajedrez: cada nivel tiene su rating (Fácil 900, Medio 1150, Experto 1400, Leyendas 1700). Si le ganas a alguien más fuerte que tú, sumas mucho; si pierdes contra alguien más débil, restas mucho. Tus puntos de rating son aparte del prestigio y de las monedas.</p>' +
       lapSection() +
       '<h3>Bots vencidos</h3><p>' + beatenCount() + ' de 7. ' + (legendsOpen() ? 'El nivel Leyendas está abierto.' : 'Vence a los 7 para abrir el nivel Leyendas.') + '</p><h3>Emblemas</h3>' + emblemSummary() + '<h3>Rangos de prestigio</h3><ol class="ranks">' + RANGOS.map(function (r) {
         var t = r[1];
@@ -3134,7 +3140,7 @@ if (typeof module !== 'undefined') module.exports = E;
     var meta = MP.meta, db = FB.m.db, uid = FB.user.uid, k = -1;
     [0, 1, 2, 3].forEach(function (i) { if (meta.seats[i] && meta.seats[i].u === uid) k = i; });
     if (k < 0) { lsDel(MESAK); mpStop(); showAmigos('Esa mesa ya empezó a jugar sin ti.'); return; }
-    MP.k = k; MP.match = meta.match; MP.next = 0; MP.buf = {}; MP.pending = false;
+    MP.k = k; MP.match = meta.match; MP.next = 0; MP.buf = {}; MP.pending = false; MP.mine = null;
     if (!again) { MP.des = 0; MP.strikes = 0; }
     clearTimeout(timer); clearTimeout(MP.wT); clearTimeout(MP.nT); clearInterval(MP.ci);
     if (MP.unLog) try { MP.unLog(); } catch (e) { /* idem */ }
@@ -3160,12 +3166,24 @@ if (typeof module !== 'undefined') module.exports = E;
   /* Aplica en orden las jugadas recibidas. Si hay varias en cola (alguien recargó), las pasa sin animación. */
   function mpPump() {
     if (!MP || !G || !G.mp) return;
+    /* Confirmación de la jugada propia que ya se mostró al instante (29 nov). Si otro escribió primero, se rehace la mesa. */
+    if (MP.mine && MP.buf[MP.mine.n] !== undefined) {
+      var got = MP.buf[MP.mine.n], ok = mpSame(got, MP.mine.a);
+      delete MP.buf[MP.mine.n]; MP.mine = null;
+      if (!ok) { mpRebuild(); return; }
+    }
     while (MP && MP.buf[MP.next] !== undefined) {
       var a = MP.buf[MP.next], more = MP.buf[MP.next + 1] !== undefined;
       delete MP.buf[MP.next]; MP.next++; MP.pending = false;
       if (!mpApply(a, more)) { mpDesync(); return; }
     }
   }
+  function mpSame(x, y) {
+    var ks = function (o) { return Object.keys(o || {}).filter(function (k) { return o[k] != null; }).sort(); };
+    var a = ks(x), b = ks(y);
+    return a.length === b.length && a.every(function (k, i) { return k === b[i] && String(x[k]) === String(y[k]); });
+  }
+  function mpRebuild() { MP.mine = null; toast('Reacomodando la mesa…'); mpBegin(true); }
   function mpDesync() {
     MP.des++;
     if (MP.des > 2) { toast('No pude sincronizar la mesa. Sal y vuelve a entrar con el código.', 'bad'); return; }
@@ -3223,11 +3241,23 @@ if (typeof module !== 'undefined') module.exports = E;
     return true;
   }
   /* Escribe la jugada número n. Solo entra si nadie escribió antes ese número. */
-  function mpSend(a, n) {
+  function mpSend(a, n, mine) {
     if (!MP) return;
     var db = FB.m.db, m = MP.match;
     if (n == null) n = MP.next;
     Object.keys(a).forEach(function (k) { if (a[k] == null) delete a[k]; });
+    if (mine) {
+      /* Jugada propia: se muestra al instante y la nube la confirma después (antes se esperaba la ida y vuelta). */
+      if (MP.mine || MP.buf[n] !== undefined) return;
+      MP.mine = { n: n, a: a }; MP.next = n + 1;
+      if (!mpApply(a, false)) { MP.mine = null; mpRebuild(); return; }
+      db.runTransaction(rref('log/' + m + '/' + n), function (cur) { return cur === null ? a : undefined; }, { applyLocally: false })
+        .catch(function () {
+          if (!MP || MP.match !== m || !MP.mine || MP.mine.n !== n) return;
+          toast('No se pudo enviar la jugada. Revisa tu conexión.', 'bad'); mpRebuild();
+        });
+      return;
+    }
     MP.pending = true;
     db.runTransaction(rref('log/' + m + '/' + n), function (cur) { return cur === null ? a : undefined; }, { applyLocally: false })
       .catch(function () {
@@ -3238,15 +3268,16 @@ if (typeof module !== 'undefined') module.exports = E;
   }
   function mpPlay(i, side) {
     var H = G.H;
-    if (MP.pending || MP.auto || H.over || H.turn !== 0) return;
+    if (MP.pending || MP.mine || MP.auto || H.over || H.turn !== 0) return;
     MP.strikes = 0;
-    mpSend({ t: 'play', s: MP.k, i: i, side: side, call: callTarget == null ? null : can(callTarget), wait: !!waitArm, bet: betOf(0) });
-    sel = null; renderMe();
+    sel = null;
+    mpSend({ t: 'play', s: MP.k, i: i, side: side, call: callTarget == null ? null : can(callTarget), wait: !!waitArm, bet: betOf(0) }, null, true);
   }
   /* El anfitrión juega por un bot, o por una persona que se fue o dejó pasar el reloj. */
   function mpBot(p) {
     var H = G.H;
-    if (!MP || MP.pending || !H || H.over || H.turn !== p) return;
+    if (!MP || !H || H.over || H.turn !== p) return;
+    if (MP.pending) { clearTimeout(MP.wT); MP.wT = setTimeout(function () { if (MP && G.H === H) mpBot(p); }, 300); return; }
     var b = p === 0 ? null : BOTS[G.seats[p]], human = !b || b.human;
     var m = E.botMove(H, p, null, human ? 'medio' : b.level, human ? undefined : b.style);
     if (!m) mpSend({ t: 'pass', s: can(p) });
