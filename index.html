@@ -1279,9 +1279,12 @@ if (typeof module !== 'undefined') module.exports = E;
     return P.bots[G.seats[p]];
   }
   function addPr(p, d) {
-    if (G.mp) return; /* con amigos las partidas son amistosas: no cambia el prestigio */
+    /* Con amigos no cambia el prestigio (se podría inflar jugando juntos en persona).
+       En línea SÍ (decisión de Pepe, 29 nov): cada aparato suma o resta solo el prestigio de su dueño. */
+    if (G.mp && (!mpOnline() || p !== 0)) return;
     var cur = getPr(p), v = Math.min(PMAX, Math.max(rankFloor(cur), cur + d));
     if (p === 0) { P.prestige = v; checkLap(); } else P.bots[G.seats[p]] = v;
+    if (G.mp) { saveP(); mpTell(); }
   }
   function checkLap() {
     if (P.prestige >= PMAX && !P.lapDone) {
@@ -1547,7 +1550,7 @@ if (typeof module !== 'undefined') module.exports = E;
         if (e.caller === 0) toast('No te quedó otra ficha de ese número: el canto no cuenta.');
         return;
       }
-      if (G.mp) { mpEvent(e); return; }
+      if (G.mp && !mpOnline()) { mpEvent(e); return; }
       if (e.type === 'wait') {
         addPr(e.caller, e.hit ? 3 : -1);
         if (e.caller === 0) {
@@ -1775,7 +1778,7 @@ if (typeof module !== 'undefined') module.exports = E;
     }).join('');
     var betHtml = bev.length ? '<ul class="bets">' + bev.map(function (e) {
       var who = e.caller === 0 ? 'Cantaste' : nm(e.caller) + ' cantó';
-      return '<li class="' + (e.hit ? 'ok' : 'no') + '">' + who + ' ' + e.kind + (G.mp ? (e.hit ? ' y se dio.' : ' y no se dio.') : e.hit ? ' y se dio: +' + (e.kind === 'tranque' ? 3 : 2) + ' de prestigio.' : e.waived ? ' y no se dio, pero ganaron la partida: no se resta prestigio.' : ' y no se dio: −2 de prestigio.') + '</li>';
+      return '<li class="' + (e.hit ? 'ok' : 'no') + '">' + who + ' ' + e.kind + (G.mp && !mpOnline() ? (e.hit ? ' y se dio.' : ' y no se dio.') : e.hit ? ' y se dio: +' + (e.kind === 'tranque' ? 3 : 2) + ' de prestigio.' : e.waived ? ' y no se dio, pero ganaron la partida: no se resta prestigio.' : ' y no se dio: −2 de prestigio.') + '</li>';
     }).join('') + '</ul>' : '';
     var lapBlock = '';
     if (!G.mp && P.lapDone && !P.offered) {
