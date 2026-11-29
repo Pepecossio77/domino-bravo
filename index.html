@@ -440,7 +440,7 @@ body[data-mesa="micaela"] #scene{background:radial-gradient(110% 95% at 50% 42%,
     <div class="brand"><svg class="ico" viewBox="0 0 200 200" aria-hidden="true"><use href="#bz-ico"/></svg>Domino Bravo<small>Dominó en parejas</small></div>
     <nav aria-label="Menú">
       <button type="button" class="on" data-nav="play">Jugar con bots</button>
-      <button type="button" disabled>En línea <em>Pronto</em></button>
+      <button type="button" data-nav="online">En línea <em>Nuevo</em></button>
       <button type="button" data-nav="amigos">Con amigos <em>Nuevo</em></button>
       <button type="button" disabled>Torneos <em>Pronto</em></button>
       <button type="button" data-nav="mesas">Mesas</button>
@@ -1207,7 +1207,7 @@ if (typeof module !== 'undefined') module.exports = E;
     var bp = {};
     Object.keys(BOTS).forEach(function (k) { bp[k] = BOTS[k].pr; });
     return { coins: START_COINS, gift: true, bonusDay: '', prestige: 0, bots: bp, beaten: {}, streak: 0, best: 0, wins: 0, losses: 0,
-      hit: 0, miss: 0, bhit: 0, bmiss: 0, rating: 1000, callStreak: 0, callBest: 0, zap: 0, tr40: 0, hs: 0, hbest: 0, combos: 0, mw: {}, dayStreak: 0, dayBest: 0, lastDay: '', shown: null, acc: [], mesa: 'domingo', seen: false, v: PVER, laps: 0, lapDone: false, offered: false, alias: '', av: { skin: '#d9a577', look: 'me', shirt: '#f3ecdc' }, own: [] };
+      hit: 0, miss: 0, bhit: 0, bmiss: 0, rating: 1000, orating: 1000, ow: 0, ol: 0, olPaid: '', olDone: '', callStreak: 0, callBest: 0, zap: 0, tr40: 0, hs: 0, hbest: 0, combos: 0, mw: {}, dayStreak: 0, dayBest: 0, lastDay: '', shown: null, acc: [], mesa: 'domingo', seen: false, v: PVER, laps: 0, lapDone: false, offered: false, alias: '', av: { skin: '#d9a577', look: 'me', shirt: '#f3ecdc' }, own: [] };
   }
   function loadP() {
     try {
@@ -1868,6 +1868,12 @@ if (typeof module !== 'undefined') module.exports = E;
   /* Salir de la partida (idea de Pepe, 17 nov): siempre con aviso de lo que se pierde */
   function showSalir() {
     if (!G || G.done) { showMenu(); return; }
+    if (G.mp && mpOnline()) {
+      openModal('<p class="eyebrow">Salir</p><h2>¿Salir de la mesa en línea?</h2>' +
+        '<p>Si sales antes de terminar, <b>pierdes la entrada de ' + (MP.meta.entry || 0) + ' monedas</b> y un bot juega por ti hasta el final.</p>' +
+        '<div class="acts"><button type="button" data-act="mp-leave-now">Salir y perder la entrada</button><button type="button" class="primary" data-act="close">Seguir jugando</button></div>');
+      return;
+    }
     if (G.mp) {
       openModal('<p class="eyebrow">Salir</p><h2>¿Salir de la mesa de amigos?</h2>' +
         (MP && MP.host ? '<p>Eres quien creó la mesa: <b>al salir se cierra para todos</b>.</p>' : '<p>Si sales, un bot ocupa tu asiento y tus amigos pueden seguir jugando.</p>') +
@@ -1876,7 +1882,6 @@ if (typeof module !== 'undefined') module.exports = E;
     }
     openModal('<p class="eyebrow">Salir</p><h2>¿Salir de la partida?</h2>' +
       '<p>Si sales ahora, la partida queda sin terminar: <b>no recibes monedas ni sube tu rating</b> por ella, aunque vayas ganando.</p>' +
-      '<p class="note">Cuando lleguen las mesas en línea con monedas, salir antes de terminar hará <b>perder la entrada</b>, vayas ganando o perdiendo.</p>' +
       '<div class="acts"><button type="button" data-act="exit-go">Salir de la partida</button><button type="button" class="primary" data-act="close">Seguir jugando</button></div>');
   }
   function exitGame() {
@@ -1914,7 +1919,7 @@ if (typeof module !== 'undefined') module.exports = E;
   function golpeName() { return SND.golpeStyle() === 'mesa' ? 'Mesa' : 'Fighter'; }
   /* Pone el ícono a cada botón del menú lateral (el texto que trae el HTML se conserva) */
   function decoSide(b) {
-    var map = { play: 'bots', amigos: 'amigos', mesas: 'mesas', perfil: 'perfil', ayuda: 'ayuda', cuenta: 'cuenta', sound: 'sound', golpe: 'golpe', full: 'full', install: 'install' };
+    var map = { play: 'bots', online: 'online', amigos: 'amigos', mesas: 'mesas', perfil: 'perfil', ayuda: 'ayuda', cuenta: 'cuenta', sound: 'sound', golpe: 'golpe', full: 'full', install: 'install' };
     (b ? [b] : Array.prototype.slice.call(document.querySelectorAll('#side nav button'))).forEach(function (x) {
       var old = x.querySelector('.ml'); if (old) { var tx = old.querySelector('span'); old.replaceWith(document.createTextNode(tx ? tx.textContent : '')); }
       var name = map[x.dataset.nav] || (/línea/i.test(x.textContent) ? 'online' : /torneo/i.test(x.textContent) ? 'torneos' : '');
@@ -1932,9 +1937,9 @@ if (typeof module !== 'undefined') module.exports = E;
       (mid ? mb('seguir', 'Seguir jugando', 'class="primary" data-act="close"') :
         mb('bots', 'Jugar con bots', 'class="primary" data-act="levels"')) +
       (mid && !G.mp ? mb('cambiar', 'Cambiar de rivales', 'data-act="levels"') : '') +
-      (mid ? mb('salir', G.mp ? 'Salir de la mesa de amigos' : 'Salir de la partida', 'data-act="exit"') : '') +
-      mb('online', 'En línea', 'disabled', 'Pronto') +
-      mb('amigos', 'Con amigos', 'data-act="go-amigos"', MP ? 'Mesa ' + MP.code : 'Nuevo') +
+      (mid ? mb('salir', G.mp ? (mpOnline() ? 'Salir de la mesa en línea' : 'Salir de la mesa de amigos') : 'Salir de la partida', 'data-act="exit"') : '') +
+      mb('online', 'En línea', 'data-act="go-online"', mpOnline() ? 'Jugando' : 'Nuevo') +
+      mb('amigos', 'Con amigos', 'data-act="go-amigos"', MP && !mpOnline() ? 'Mesa ' + MP.code : '') +
       mb('torneos', 'Torneos', 'disabled', 'Pronto') +
       mb('mesas', 'Mesas', 'data-act="go-mesas"') +
       mb('perfil', 'Perfil', 'data-act="go-perfil"') +
@@ -2185,6 +2190,7 @@ if (typeof module !== 'undefined') module.exports = E;
     else if (a === 'next') startHand(false);
     else if (a === 'new') newMatch();
     else if (a === 'go-amigos') showAmigos();
+    else if (a === 'go-online') showOnline();
     else if (a.indexOf('mp-') === 0) mpAct(a, b);
     else if (a === 'levels') showLevels();
     else if (a === 'level') newMatch(b.dataset.id);
@@ -2218,6 +2224,7 @@ if (typeof module !== 'undefined') module.exports = E;
     if (n === 'mesas') showMesas(); else if (n === 'perfil') showPerfil(); else if (n === 'ayuda') showAyuda();
     else if (n === 'cuenta') showCuenta();
     else if (n === 'amigos') showAmigos();
+    else if (n === 'online') showOnline();
     else showLevels();
   });
 
@@ -2943,12 +2950,13 @@ if (typeof module !== 'undefined') module.exports = E;
     return FB.m.db;
   }
   function rref(path) { return FB.m.db.ref(FB.rt, 'rooms/' + MP.code + (path ? '/' + path : '')); }
-  function mpMe() { return { alias: P.alias || 'Jugador', av: P.av, pr: P.prestige, on: true, bot: !!(MP && MP.auto), left: false, t: (MP && MP.t) || Date.now() }; }
+  function mpMe() { return { alias: P.alias || 'Jugador', av: P.av, pr: P.prestige, or: olR(), on: true, bot: !!(MP && MP.auto), left: false, t: (MP && MP.t) || Date.now() }; }
   function mpTell() { if (MP && FB.m.db) FB.m.db.update(rref('players/' + FB.user.uid), mpMe()).catch(function () {}); }
   function mpMsg(t, ok) { var m = $('#mpMsg'); if (m) { m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); } }
 
   /* Entrada: pide cuenta y alias; luego crear mesa o unirse con código. */
   function showAmigos(msg) {
+    if (mpOnline()) { showOnline(); return; }
     if (MP && MP.meta) { if (MP.meta.status === 'lobby') showLobby(); else if (G && G.mp) closeModal(); return; }
     var head = '<p class="eyebrow">Con amigos</p>';
     if (!FB.user) {
@@ -3035,7 +3043,8 @@ if (typeof module !== 'undefined') module.exports = E;
   /* Salir de la mesa. El anfitrión la cierra para todos. Al salir se recarga para volver al juego normal. */
   async function mpLeave(quiet) {
     if (!MP) return;
-    var db = FB.m.db, host = MP.host, code = MP.code, uid = FB.user && FB.user.uid, w;
+    var db = FB.m.db, code = MP.code, uid = FB.user && FB.user.uid, w;
+    var host = !!(MP.meta ? MP.meta.host === uid : MP.host) && !(mpOnline() && MP.meta.status === 'play');
     lsDel(MESAK);
     try {
       if (host) w = db.update(db.ref(FB.rt, 'rooms/' + code + '/meta'), { status: 'closed' });
@@ -3053,12 +3062,15 @@ if (typeof module !== 'undefined') module.exports = E;
   function mpOnPlayers() {
     if (G && G.mp) {
       [1, 2, 3].forEach(function (p) { var b = BOTS[G.seats[p]], pl = b && b.human && MP.players[b.uid]; if (pl) { b.name = pl.alias || b.name; if (pl.av) { b.skin = pl.av.skin; b.look = pl.av.look; b.shirt = pl.av.shirt; } } });
-      if (G.H) { renderSeats(); mpWatch(); }
+      if (G.H) { olHost(); renderSeats(); mpWatch(); }
     }
+    if (MP.meta && MP.meta.status === 'lobby' && MP.meta.online != null) { olLobbyTick(); return; }
     if (MP.meta && MP.meta.status === 'lobby' && $('#modalCard .lobby') && !$('#modal').hidden) showLobby();
   }
   function mpOnMeta(meta) {
     if (!meta || meta.status === 'closed') {
+      var olI = MP.meta && MP.meta.online != null && MP.meta.status === 'lobby' ? MP.meta.online : null;
+      if (olI != null && MP.meta.host !== FB.user.uid) { lsDel(MESAK); mpStop(); olJoin(olI); return; }
       var wasHost = MP.host; lsDel(MESAK); mpStop();
       if (!wasHost) { ssSet('domino-bravo-aviso', 'El anfitrión cerró la mesa.'); location.reload(); }
       return;
@@ -3070,11 +3082,12 @@ if (typeof module !== 'undefined') module.exports = E;
       return;
     }
     if (meta.status === 'play' && meta.match !== MP.match) mpBegin(false);
-    else if (G && G.mp && G.H) { mpClockStart(MP.cp); renderSeats(); }
+    else if (G && G.mp && G.H) { olHost(); mpClockStart(MP.cp); renderSeats(); }
   }
 
   /* Sala de espera. */
   function showLobby() {
+    if (MP.meta.online != null) { showOlWait(); return; }
     var m = MP.meta, list = mpPlayersList(), pl = MP.players, host = MP.host, guests = list.filter(function (u) { return u !== m.host; });
     var mate = guests.indexOf(m.mate) >= 0 ? m.mate : '';
     var rows = list.map(function (u, i) {
@@ -3112,6 +3125,9 @@ if (typeof module !== 'undefined') module.exports = E;
   function mpAct(a, b) {
     if (a === 'mp-create') { mpCreate(); return; }
     if (a === 'mp-join') { mpJoin(($('#mpCode') || {}).value); return; }
+    if (a === 'mp-ol') { olJoin(+b.dataset.i); return; }
+    if (a === 'mp-ol-again') { var oa = MP && MP.meta ? MP.meta.online : +b.dataset.i; if (MP) mpLeave(true); olJoin(oa); return; }
+    if (a === 'mp-ol-cancel') { if (MP) mpLeave(true); else mpBusy = false; olCancel = true; showOnline(); return; }
     if (!MP) return;
     var db = FB.m.db;
     if (a === 'mp-leave-now') { closeModal(); mpLeave(); return; }
@@ -3139,7 +3155,7 @@ if (typeof module !== 'undefined') module.exports = E;
   function mpBegin(again) {
     var meta = MP.meta, db = FB.m.db, uid = FB.user.uid, k = -1;
     [0, 1, 2, 3].forEach(function (i) { if (meta.seats[i] && meta.seats[i].u === uid) k = i; });
-    if (k < 0) { lsDel(MESAK); mpStop(); showAmigos('Esa mesa ya empezó a jugar sin ti.'); return; }
+    if (k < 0) { var oi = meta.online; lsDel(MESAK); mpStop(); if (oi != null) olJoin(oi); else showAmigos('Esa mesa ya empezó a jugar sin ti.'); return; }
     MP.k = k; MP.match = meta.match; MP.next = 0; MP.buf = {}; MP.pending = false; MP.mine = null;
     if (!again) { MP.des = 0; MP.strikes = 0; }
     clearTimeout(timer); clearTimeout(MP.wT); clearTimeout(MP.nT); clearInterval(MP.ci);
@@ -3161,6 +3177,12 @@ if (typeof module !== 'undefined') module.exports = E;
       clearTimeout(MP.pumpT); MP.pumpT = setTimeout(mpPump, 30);
     });
     /* El anfitrión reparte la primera mano. Si ya estaba repartida (recargó la página), la transacción no escribe nada. */
+    if (meta.online != null) {
+      clearInterval(MP.lt);
+      var pk = MP.code + ':' + meta.match;
+      if (P.olPaid !== pk) { P.olPaid = pk; P.coins = Math.max(0, P.coins - (meta.entry || 0)); saveP(); renderScore(); toast('Pagaste la entrada: ' + (meta.entry || 0) + ' monedas. ¡Suerte!'); }
+      olHost();
+    }
     if (MP.host) mpSend({ t: 'deal', seed: Math.floor(Math.random() * 2147483647), first: true }, 0);
   }
   /* Aplica en orden las jugadas recibidas. Si hay varias en cola (alguien recargó), las pasa sin animación. */
@@ -3308,8 +3330,8 @@ if (typeof module !== 'undefined') module.exports = E;
     if (!b.human) wait = 1900;
     else {
       var pl = MP.players[b.uid] || {};
-      if (pl.bot) wait = 1900;
-      else if (pl.on === false || pl.left) wait = 5000;
+      if (pl.bot || pl.left) wait = 1900;
+      else if (pl.on === false) wait = 5000;
       else if (MP.meta.clock > 0) wait = MP.meta.clock * 1000 + 6000;
       else return;
     }
@@ -3352,7 +3374,7 @@ if (typeof module !== 'undefined') module.exports = E;
     mpSend({ t: 'play', s: MP.k, i: m.i, side: m.side, bet: betOf(0) });
     if (MP.strikes >= 3) {
       MP.auto = true; mpTell();
-      openModal('<p class="eyebrow">Con amigos</p><h2>Un bot está jugando por ti</h2><p>Dejaste pasar el reloj tres veces seguidas. Para que la mesa no se frene, un bot juega tu mano hasta que vuelvas.</p>' +
+      openModal('<p class="eyebrow">' + (mpOnline() ? 'En línea' : 'Con amigos') + '</p><h2>Un bot está jugando por ti</h2><p>Dejaste pasar el reloj tres veces seguidas. Para que la mesa no se frene, un bot juega tu mano hasta que vuelvas.</p>' +
         '<div class="acts"><button type="button" class="primary" data-act="mp-back">Volver a jugar</button></div>', true);
     } else toast('Se acabó tu tiempo: el reloj jugó por ti.', 'bad');
   }
@@ -3387,9 +3409,10 @@ if (typeof module !== 'undefined') module.exports = E;
     if (!over) {
       if (MP.host) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, 25000); }
       return MP.host ? '<div class="acts">' + peek + '<button type="button" class="primary" data-act="mp-next">Siguiente mano</button></div>'
-        : '<p class="note">El anfitrión reparte la siguiente mano.</p><div class="acts">' + peek + '</div>';
+        : '<p class="note">' + (mpOnline() ? 'La siguiente mano se reparte sola.' : 'El anfitrión reparte la siguiente mano.') + '</p><div class="acts">' + peek + '</div>';
     }
     G.done = true;
+    if (mpOnline()) return olEnd();
     var lines = ['Partida amistosa: no cambia monedas, rating ni prestigio.'], dl = dailyLine();
     if (dl) { lines.push(dl); saveP(); renderScore(); }
     var won2 = G.scores[0] >= META;
@@ -3398,6 +3421,172 @@ if (typeof module !== 'undefined') module.exports = E;
       (MP.host ? '' : '<p class="note">El anfitrión decide si hay revancha.</p>') +
       '<div class="acts">' + peek + '<button type="button" data-act="mp-leave">Salir de la mesa</button>' +
       (MP.host ? '<button type="button" class="primary" data-act="mp-rematch">Revancha</button>' : '') + '</div>';
+  }
+
+  /* ---------- En línea (29 nov 2026): mesas abiertas con entrada de monedas ----------
+     Decisiones de Pepe: te sientan al azar (nunca eliges pareja); si en 20 s no hay 4 personas, los bots completan;
+     cada ganador cobra el doble de la entrada menos 10%; sin monedas se juega con bots; rating en línea aparte.
+     Usa la misma base que "Con amigos" (rooms/{código}); lobby/{mesa} apunta a la mesa que se está llenando.
+     El anfitrión es quien crea la mesa; ya en juego, reparte y mueve bots el primer humano conectado en orden de asiento,
+     así la partida sigue aunque alguien se vaya. Límite: sin servidor propio, monedas y reparto viven en los aparatos. */
+  var OL = [
+    { e: 50, r: 0, lvl: 'medio' }, { e: 100, r: 1050, lvl: 'medio' }, { e: 200, r: 1150, lvl: 'experto' },
+    { e: 400, r: 1300, lvl: 'experto' }, { e: 800, r: 1500, lvl: 'leyenda' }, { e: 1500, r: 1800, lvl: 'leyenda' }
+  ];
+  var OL_WAIT = 20000, OL_CLOCK = 10, olCancel = false;
+  function olPrize(e) { return Math.round(e * 2 * 0.9); }
+  function olR() { return P.orating == null ? 1000 : P.orating; }
+  function mpOnline() { return !!(MP && MP.meta && MP.meta.online != null); }
+  function olDelta(mine, opp, won) {
+    var exp = 1 / (1 + Math.pow(10, (opp - mine) / 400)), d = Math.round(ELO_K * ((won ? 1 : 0) - exp));
+    return won ? Math.max(1, d) : Math.min(-1, d);
+  }
+  function showOnline(msg) {
+    var head = '<p class="eyebrow">En línea</p>';
+    if (mpOnline()) {
+      if (MP.meta.status === 'lobby') showOlWait(); else if (G && G.mp) closeModal();
+      return;
+    }
+    if (MP) { openModal(head + '<h2>Estás en una mesa de amigos</h2><p>Sal de la mesa de amigos para jugar en línea.</p><div class="acts"><button type="button" data-act="menu">Volver</button></div>', false); return; }
+    if (!FB.user) {
+      openModal(head + '<h2>Primero entra a tu cuenta</h2><p>Para jugar en línea necesitas tu cuenta. Es gratis y así la mesa sabe quién es quién.</p>' +
+        '<div class="acts"><button type="button" data-act="menu">Volver</button><button type="button" class="primary" data-act="go-cuenta">Entrar o crear cuenta</button></div>', false);
+      fbLoad();
+      return;
+    }
+    if (!P.alias) {
+      openModal(head + '<h2>Ponte un alias</h2><p>Los demás te verán en la mesa con tu alias y tu avatar.</p>' +
+        '<div class="acts"><button type="button" data-act="menu">Volver</button><button type="button" class="primary" data-act="go-editar">Elegir alias</button></div>', false);
+      return;
+    }
+    var r = olR(), rows = OL.map(function (t, i) {
+      var lockR = r < t.r && !DEV, lockC = P.coins < t.e, why = lockR ? 'Se abre con ' + t.r + ' de rating en línea (' + plOf(t.r)[1] + ').' : lockC ? 'Te faltan ' + (t.e - P.coins) + ' monedas.' : 'Bots de nivel ' + lvOf(t.lvl).name + ' si faltan personas.';
+      return '<button type="button" class="lvl" data-act="mp-ol" data-i="' + i + '"' + (lockR || lockC ? ' disabled' : '') + '><span class="lh"><b>Mesa de ' + t.e + '</b><i>Ganas ' + olPrize(t.e) + '</i></span>' +
+        '<span class="ln">Entrada ' + t.e + ' monedas. ' + why + '</span></button>';
+    }).join('');
+    openModal(head + '<h2>Juega contra personas</h2>' +
+      '<p>Rating en línea: <b>' + r + '</b> (' + plOf(r)[1] + ') · Monedas: <b>' + P.coins.toLocaleString('es') + '</b>' + (P.ow || P.ol ? ' · ' + (P.ow || 0) + ' ganadas, ' + (P.ol || 0) + ' perdidas' : '') + '</p>' +
+      (msg ? '<div class="msg" role="status">' + msg + '</div>' : '') +
+      '<div class="lvls">' + rows + '</div>' +
+      (P.coins < OL[0].e ? '<p class="note">No te alcanza para la entrada más barata. Juega con bots y cobra tu premio diario para juntar monedas.</p>' : '') +
+      '<p class="note">Te sentamos al azar con otras personas: nadie elige pareja. Si en 20 segundos no llegan cuatro, los bots completan la mesa. La entrada se cobra al empezar; si sales antes de terminar, la pierdes. Cada ganador cobra el doble de la entrada menos 10%. Reloj de ' + OL_CLOCK + ' segundos por jugada.</p>' +
+      '<div class="acts"><button type="button" data-act="menu">Volver</button></div>', false);
+  }
+  async function olCreate(i) {
+    var db = FB.m.db, uid = FB.user.uid;
+    for (var t = 0; t < 6; t++) {
+      var code = ''; for (var j = 0; j < 5; j++) code += MPABC[Math.floor(Math.random() * MPABC.length)];
+      var r = await db.runTransaction(db.ref(FB.rt, 'rooms/' + code + '/meta'), function (cur) {
+        return cur === null ? { host: uid, status: 'lobby', clock: OL_CLOCK, lvl: OL[i].lvl, match: 0, mate: '', t: Date.now(), online: i, entry: OL[i].e } : undefined;
+      }, { applyLocally: false });
+      if (r.committed) return code;
+    }
+    throw new Error('codigo');
+  }
+  function olFresh(c) { return !!(c && c.code && Math.abs(Date.now() - (c.t || 0)) < OL_WAIT - 3000); }
+  /* Busca la mesa que se está llenando en esa entrada; si no hay, crea una y la anuncia en lobby/{mesa}. */
+  async function olJoin(i, tries) {
+    tries = tries || 0;
+    var t = OL[i];
+    if (!t) { showOnline(); return; }
+    if (P.coins < t.e) { showOnline('No te alcanzan las monedas para la Mesa de ' + t.e + '.'); return; }
+    if (mpBusy) return;
+    mpBusy = true; olCancel = false; showOlWait();
+    var code = null, why = '';
+    try {
+      var db = await rtLoad(), lref = db.ref(FB.rt, 'lobby/' + i);
+      var cur = (await db.get(lref)).val();
+      if (olFresh(cur)) code = cur.code;
+      else {
+        var mine = await olCreate(i);
+        var tx = await db.runTransaction(lref, function (c) { return olFresh(c) ? undefined : { code: mine, t: Date.now() }; }, { applyLocally: false });
+        if (tx.committed) code = mine;
+        else {
+          code = tx.snapshot.val().code;
+          db.update(db.ref(FB.rt, 'rooms/' + mine + '/meta'), { status: 'closed' }).catch(function () {});
+        }
+      }
+      if (olCancel) { mpBusy = false; return; }
+      await mpEnter(code);
+    } catch (e) {
+      why = e && e.mp ? e.mp : 'red';
+      if (code && FB.m.db) FB.m.db.runTransaction(FB.m.db.ref(FB.rt, 'lobby/' + i), function (c) { return c && c.code === code ? null : undefined; }).catch(function () {});
+    }
+    mpBusy = false;
+    if (!why) { if (olCancel) mpLeave(true); return; }
+    if (olCancel) return;
+    if (why !== 'red' && tries < 4) { setTimeout(function () { olJoin(i, tries + 1); }, 400 + Math.random() * 600); return; }
+    showOnline(why === 'red' ? 'No pude conectar. Revisa tu conexión e intenta de nuevo.' : 'No encontré mesa libre. Intenta de nuevo.');
+  }
+  /* Sala de espera: cuenta regresiva de 20 s; el anfitrión empieza al llenarse o al acabar el tiempo. */
+  function showOlWait() {
+    var m = MP && MP.meta, list = m ? mpPlayersList() : [], pl = (MP && MP.players) || {};
+    var left = m ? Math.max(0, Math.ceil((OL_WAIT - (Date.now() - (m.t || Date.now()))) / 1000)) : null;
+    var e = m ? m.entry : null;
+    var rows = list.map(function (u, i) {
+      var x = pl[u] || {};
+      return '<div class="row">' + drawAvatar(x.av || { skin: '#d9a577', look: 'me', shirt: '#f3ecdc' }, 'var(--us)', 'ow' + i) +
+        '<b>' + esc(x.alias || 'Jugador') + (u === FB.user.uid ? ' (tú)' : '') + '<small>Rating en línea ' + (x.or || 1000) + '</small></b></div>';
+    }).join('');
+    for (var k = list.length; k < 4; k++) rows += '<div class="row free">' + (m ? 'Esperando…' : 'Buscando…') + '</div>';
+    openModal('<p class="eyebrow">En línea</p><h2>' + (e ? 'Mesa de ' + e : 'Buscando mesa') + '</h2><div class="lobby">' +
+      '<p id="olInfo">' + (m ? list.length + ' de 4 personas. Los bots completan en <b>' + left + ' s</b>.' : 'Buscando una mesa…') + '</p>' + rows +
+      '<p class="note">Los asientos se reparten al azar al empezar. La entrada se cobra cuando empieza la partida.</p>' +
+      '<div class="acts"><button type="button" data-act="mp-ol-cancel">Cancelar</button></div></div>', false);
+    if (MP && m && !MP.lt) MP.lt = setInterval(olLobbyTick, 500);
+  }
+  function olLobbyTick() {
+    if (!MP || !MP.meta || MP.meta.status !== 'lobby' || MP.meta.online == null) { if (MP) { clearInterval(MP.lt); MP.lt = null; } return; }
+    var m = MP.meta, n = mpPlayersList().length, age = Date.now() - (m.t || 0), host = m.host === FB.user.uid;
+    var info = $('#olInfo');
+    if (info) info.innerHTML = n + ' de 4 personas. Los bots completan en <b>' + Math.max(0, Math.ceil((OL_WAIT - age) / 1000)) + ' s</b>.';
+    if (info && $('#modalCard .lobby') && $('#modalCard .lobby').querySelectorAll('.row:not(.free)').length !== n) showOlWait();
+    if (host && !MP.starting && (n >= 4 || age >= OL_WAIT)) { MP.starting = true; olStart(); }
+    /* Si quien creó la mesa se fue sin avisar, busco otra. */
+    if (!host && age > OL_WAIT + 12000) { var i = m.online; clearInterval(MP.lt); MP.lt = null; mpLeave(true); olJoin(i); }
+  }
+  function olStart() {
+    var m = MP.meta, i = m.online, list = mpPlayersList().slice().sort(function () { return Math.random() - 0.5; });
+    var pool = lvOf(m.lvl || 'medio').bots.slice().sort(function () { return Math.random() - 0.5; }), seats = {};
+    for (var s = 0; s < 4; s++) seats[s] = list[s] ? { u: list[s] } : { b: pool.shift() };
+    var db = FB.m.db;
+    db.runTransaction(db.ref(FB.rt, 'lobby/' + i), function (c) { return c && c.code === MP.code ? null : undefined; }).catch(function () {});
+    db.update(rref('meta'), { seats: seats, status: 'play', match: 1 }).catch(function () { MP.starting = false; toast('No pude empezar. Revisa tu conexión.', 'bad'); });
+  }
+  /* Ya en juego: reparte y mueve bots el primer humano conectado en orden de asiento. */
+  function olHost() {
+    if (!mpOnline() || MP.meta.status !== 'play' || !MP.meta.seats) return;
+    var seats = MP.meta.seats, pl = MP.players || {}, who = null;
+    for (var s = 0; s < 4 && !who; s++) { var u = seats[s] && seats[s].u, x = u && pl[u]; if (x && !x.left && x.on !== false) who = u; }
+    var was = MP.host;
+    MP.host = who === FB.user.uid;
+    if (MP.host && !was && G && G.mp && G.H) {
+      mpWatch();
+      if (G.H.over && G.scores[0] < META && G.scores[1] < META) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, 4000); }
+    }
+  }
+  function olEnd() {
+    var m = MP.meta, e = m.entry || 0, won = G.scores[0] >= META, key = MP.code + ':' + m.match, lines = [];
+    var opp = [1, 3].map(function (p) {
+      var b = BOTS[G.seats[p]];
+      if (b && b.human) return (MP.players[b.uid] || {}).or || 1000;
+      return BOT_ELO[m.lvl] || 1150;
+    });
+    var oppR = Math.round((opp[0] + opp[1]) / 2), oldR = olR(), d = olDelta(oldR, oppR, won);
+    if (P.olDone !== key) {
+      P.olDone = key;
+      if (won) { P.coins += olPrize(e); P.ow = (P.ow || 0) + 1; } else P.ol = (P.ol || 0) + 1;
+      P.orating = Math.max(0, oldR + d);
+      var dl = dailyLine(); if (dl) MP.olDaily = dl;
+      saveP(); renderScore(); mpTell();
+    } else { d = (P.orating || 1000) - oldR; }
+    lines.push(won ? 'Cobraste ' + olPrize(e) + ' monedas (entrada de ' + e + ').' : 'Perdiste la entrada de ' + e + ' monedas.');
+    lines.push('Rating en línea: ' + (won ? P.orating - Math.abs(d) : P.orating + Math.abs(d)) + ' → ' + P.orating + ' (' + (won ? '+' : '−') + Math.abs(d) + ').');
+    if (MP.olDaily) lines.push(MP.olDaily);
+    return '<div class="final"><div class="mood" aria-hidden="true">' + (won ? '🏆' : '😤') + '</div><h2>' + (won ? 'Partida ganada' : 'Partida perdida') + '</h2><ul>' +
+      lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="acts"><button type="button" data-act="peek">Ver mesa</button><button type="button" data-act="mp-leave">Salir</button>' +
+      (P.coins >= e ? '<button type="button" class="primary" data-act="mp-ol-again" data-i="' + m.online + '">Jugar otra</button>' : '') + '</div>';
   }
   /* Al abrir el juego: si vengo de un link de invitación (?mesa=CÓDIGO) o estaba sentado en una mesa, vuelvo a ella. */
   function mpAuto() {
