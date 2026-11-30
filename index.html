@@ -3145,7 +3145,7 @@ if (typeof module !== 'undefined') module.exports = E;
     }
     else if (a === 'mp-share') { try { navigator.share({ title: 'Domino Bravo', text: 'Te invito a mi mesa de Domino Bravo. Código: ' + MP.code, url: mpLink() }).catch(function () {}); } catch (e) { /* idem */ } }
     else if (a === 'mp-back') { MP.auto = false; MP.strikes = 0; mpTell(); closeModal(); if (G && G.H && !G.H.over) step(); }
-    else if (a === 'mp-next') mpNext();
+    else if (a === 'mp-next') { if (!mpOnline()) mpNext(); }
     else if (!MP.host) return;
     else if (a === 'mp-mate') db.update(rref('meta'), { mate: MP.meta.mate === b.dataset.u ? '' : b.dataset.u });
     else if (a === 'mp-clock') db.update(rref('meta'), { clock: +b.dataset.v });
@@ -3410,9 +3410,22 @@ if (typeof module !== 'undefined') module.exports = E;
   function mpHandEnd(won) {
     var over = G.scores[0] >= META || G.scores[1] >= META, peek = '<button type="button" data-act="peek">Ver mesa</button>';
     if (!over) {
-      if (MP.host) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, 25000); }
+      /* En línea: nadie reparte a mano; la siguiente sale sola a los 5 s con cuenta regresiva.
+         Con amigos: el anfitrión puede repartir; si no, sale sola a los 15 s. */
+      if (mpOnline()) {
+        if (MP.host) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, OL_NEXT); }
+        var end = Date.now() + OL_NEXT;
+        clearInterval(MP.cdI);
+        MP.cdI = setInterval(function () {
+          var left = Math.max(0, Math.ceil((end - Date.now()) / 1000)), el = document.getElementById('olCd');
+          if (el) el.textContent = left > 0 ? 'Siguiente mano en ' + left + '…' : 'Repartiendo…';
+          if (left <= 0 || !G || !G.H || !G.H.over) clearInterval(MP.cdI);
+        }, 250);
+        return '<p class="note" id="olCd">Siguiente mano en ' + Math.round(OL_NEXT / 1000) + '…</p><div class="acts">' + peek + '</div>';
+      }
+      if (MP.host) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, MP_NEXT); }
       return MP.host ? '<div class="acts">' + peek + '<button type="button" class="primary" data-act="mp-next">Siguiente mano</button></div>'
-        : '<p class="note">' + (mpOnline() ? 'La siguiente mano se reparte sola.' : 'El anfitrión reparte la siguiente mano.') + '</p><div class="acts">' + peek + '</div>';
+        : '<p class="note">El anfitrión reparte la siguiente mano.</p><div class="acts">' + peek + '</div>';
     }
     G.done = true;
     if (mpOnline()) return olEnd();
@@ -3436,7 +3449,7 @@ if (typeof module !== 'undefined') module.exports = E;
     { e: 50, r: 0, lvl: 'medio' }, { e: 100, r: 1050, lvl: 'medio' }, { e: 200, r: 1150, lvl: 'experto' },
     { e: 400, r: 1300, lvl: 'experto' }, { e: 800, r: 1500, lvl: 'leyenda' }, { e: 1500, r: 1800, lvl: 'leyenda' }
   ];
-  var OL_WAIT = 20000, OL_CLOCK = 10, olCancel = false;
+  var OL_WAIT = 20000, OL_CLOCK = 10, OL_NEXT = 5000, MP_NEXT = 15000, olCancel = false;
   function olPrize(e) { return Math.round(e * 2 * 0.9); }
   function olR() { return P.orating == null ? 1000 : P.orating; }
   function mpOnline() { return !!(MP && MP.meta && MP.meta.online != null); }
