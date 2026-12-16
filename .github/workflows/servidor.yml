@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 20 }
+        with: { node-version: 24 }
       - name: Instalar
         run: npm ci
         working-directory: functions
@@ -29,5 +29,5 @@ jobs:
           printf '%s' "$LLAVE" > "$RUNNER_TEMP/llave.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/llave.json"
           if [ "$GITHUB_REF_NAME" = "main" ]; then QUE="functions,firestore:rules,database"; else QUE="functions"; fi
-          npx --yes firebase-tools@13 deploy --only "$QUE" --project domino-bravo --non-interactive --force
+          npx --yes firebase-tools@15 deploy --only "$QUE" --project domino-bravo --non-interactive --force
           rm -f "$RUNNER_TEMP/llave.json"

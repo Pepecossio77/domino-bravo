@@ -3,13 +3,13 @@
   "private": true,
   "description": "Servidor de Domino Bravo (Cloud Functions)",
   "main": "index.js",
-  "engines": { "node": "20" },
+  "engines": { "node": "24" },
   "scripts": {
     "sync": "node tools/sync-engine.js",
     "test": "node tools/sync-engine.js && node test/check-data.js && node test/sim.js && node test/core-test.js"
   },
   "dependencies": {
-    "firebase-admin": "^12.7.0",
-    "firebase-functions": "^6.1.1"
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^7.4.1"
   }
 }
