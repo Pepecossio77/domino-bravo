@@ -428,8 +428,7 @@ body[data-mesa="micaela"] #scene{background:radial-gradient(110% 95% at 50% 42%,
 #scene .gl{animation:glow 3s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6205940159498907"
-     crossorigin="anonymous"></script>
+<meta name="google-adsense-account" content="ca-pub-6205940159498907">
 </head>
 <body data-mesa="domingo">
 <div id="scene" aria-hidden="true"><svg id="sceneTop" viewBox="0 0 1200 140" preserveAspectRatio="xMidYMin slice"></svg><svg id="sceneBot" viewBox="0 0 1200 120" preserveAspectRatio="xMidYMax slice"></svg><div id="flash"></div></div>
@@ -442,7 +441,6 @@ body[data-mesa="micaela"] #scene{background:radial-gradient(110% 95% at 50% 42%,
       <button type="button" class="on" data-nav="play">Jugar con bots</button>
       <button type="button" data-nav="online">En línea <em>Nuevo</em></button>
       <button type="button" data-nav="amigos">Con amigos <em>Nuevo</em></button>
-      <button type="button" disabled>Torneos <em>Pronto</em></button>
       <button type="button" data-nav="mesas">Mesas</button>
       <button type="button" data-nav="perfil">Perfil</button>
       <button type="button" data-nav="ayuda">Cómo jugar</button>
@@ -1943,7 +1941,6 @@ if (typeof module !== 'undefined') module.exports = E;
       (mid ? mb('salir', G.mp ? (mpOnline() ? 'Salir de la mesa en línea' : 'Salir de la mesa de amigos') : 'Salir de la partida', 'data-act="exit"') : '') +
       mb('online', 'En línea', 'data-act="go-online"', mpOnline() ? 'Jugando' : 'Nuevo') +
       mb('amigos', 'Con amigos', 'data-act="go-amigos"', MP && !mpOnline() ? 'Mesa ' + MP.code : '') +
-      mb('torneos', 'Torneos', 'disabled', 'Pronto') +
       mb('mesas', 'Mesas', 'data-act="go-mesas"') +
       mb('perfil', 'Perfil', 'data-act="go-perfil"') +
       mb('cuenta', 'Cuenta', 'data-act="go-cuenta"', FB && FB.user ? 'Listo' : 'Entrar') +
