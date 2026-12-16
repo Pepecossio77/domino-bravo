@@ -1271,7 +1271,7 @@ if (typeof module !== 'undefined') module.exports = E;
     return null;
   }
   function getPr(p) {
-    if (p === 0) return P.prestige;
+    if (p === 0) return G && G.mp && MP && MP.sec && G.myPr != null ? G.myPr : P.prestige;
     var b = BOTS[G.seats[p]];
     if (b && b.human) return (MP && MP.players[b.uid] && MP.players[b.uid].pr) || 0;
     return P.bots[G.seats[p]];
@@ -1281,7 +1281,9 @@ if (typeof module !== 'undefined') module.exports = E;
        En línea SÍ (decisión de Pepe, 29 nov): cada aparato suma o resta solo el prestigio de su dueño. */
     if (G.mp && (!mpOnline() || p !== 0)) return;
     var cur = getPr(p), v = Math.min(PMAX, Math.max(rankFloor(cur), cur + d));
-    if (p === 0) { P.prestige = v; checkLap(); } else P.bots[G.seats[p]] = v;
+    /* En línea con servidor: el prestigio de verdad lo suma el servidor; aquí solo se mueve el que se ve en la mesa. */
+    if (G.mp && MP && MP.sec) { G.myPr = v; return; }
+    if (p === 0) { if (!G.mp) G.prd = (G.prd || 0) + (v - cur); P.prestige = v; checkLap(); } else P.bots[G.seats[p]] = v;
     if (G.mp) { saveP(); mpTell(); }
   }
   function checkLap() {
@@ -1391,11 +1393,12 @@ if (typeof module !== 'undefined') module.exports = E;
     }
     $('#score').innerHTML = cell('us', 'Nosotros', s[0]) +
       '<div class="mid"><b>Mano ' + G.handNo + '</b>' + (G.done ? '' : '<button type="button" class="exitb" aria-label="Salir de la partida">' + ico('salir') + '<span class="xt">Salir</span></button>') +
-      '<span>' + (G.mp ? 'Con amigos' : lvOf(G.level).name) + ' · a ' + META + '</span></div>' +
+      '<span>' + (G.mp ? (mpOnline() ? 'En línea' : 'Con amigos') : lvOf(G.level).name) + ' · a ' + META + '</span></div>' +
       cell('them', 'Ellos', s[1]);
     $('#coins').textContent = P.coins;
-    $('#prest').textContent = P.prestige;
-    $('#prank').textContent = rankOf(P.prestige);
+    var myPr = getPr(0);
+    $('#prest').textContent = myPr;
+    $('#prank').textContent = rankOf(myPr);
     $('#plvl').textContent = plOf(P.rating)[1];
     $('#prate').textContent = 'Rating · ' + P.rating;
   }
@@ -1432,7 +1435,7 @@ if (typeof module !== 'undefined') module.exports = E;
     var ok = {};
     moves.forEach(function (m) { ok[m.i] = true; });
     $('#meInfo').innerHTML = '<span class="av' + (mine ? ' on' : '') + '">' + avatar(0) + '</span>' +
-      '<div class="who"><b>' + myName() + (P.laps > 0 ? '<span class="emb" title="Emblema ' + EMBL[P.laps - 1][0] + '">' + bullSVG(P.laps) + '</span>' : '') + '</b><small>' + rankOf(P.prestige) + ' · ' + P.prestige + '</small></div>' +
+      '<div class="who"><b>' + myName() + (P.laps > 0 ? '<span class="emb" title="Emblema ' + EMBL[P.laps - 1][0] + '">' + bullSVG(P.laps) + '</span>' : '') + '</b><small>' + rankOf(getPr(0)) + ' · ' + getPr(0) + '</small></div>' +
       '<span class="youp" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></span>' +
       (isCalled(0) ? '<span class="flag">Te cantaron pase</span>' : '') +
       (betOf(0) ? '<span class="flag">Cantaste ' + betOf(0) + '</span>' : '') +
@@ -1708,7 +1711,7 @@ if (typeof module !== 'undefined') module.exports = E;
   function humanPass() {
     var H = G.H;
     if (H.over || H.turn !== 0 || E.canPlay(H, 0)) return;
-    if (G.mp) { if (!MP.pending && !MP.mine && !MP.auto) mpSend({ t: 'pass', s: MP.k }, null, true); return; }
+    if (G.mp) { if (MP.sec) return; if (!MP.pending && !MP.mine && !MP.auto) mpSend({ t: 'pass', s: MP.k }, null, true); return; }
     var ev = E.passTurn(H, 0);
     comboSt = 0; passHit();
     callTarget = null; callMode = false; waitArm = false; sel = null; lastMsg = 'Pasaste. ';
@@ -1837,6 +1840,7 @@ if (typeof module !== 'undefined') module.exports = E;
     });
     evalEmblems(); saveP(); renderScore();
     G.done = true; saveG();
+    walBot({ lvl: lv.id, sc: G.scores.slice(), prd: G.prd || 0 });
     var faces = won ? ['🥳', '😎', '🤩', '😁', '🕺', '🏆', '😜'] : ['😭', '😤', '😩', '😠', '🙄', '😢', '🤦'];
     var face = faces[Math.floor(Math.random() * faces.length)];
     return '<div class="final"><div class="mood" aria-hidden="true">' + face + '</div><h2>' + (won ? 'Partida ganada' : 'Partida perdida') + '</h2><ul>' +
@@ -2037,7 +2041,7 @@ if (typeof module !== 'undefined') module.exports = E;
       if (!c.ok) { showEditar(c.msg); return; }
       var li = lookInfo(D.look), need = ownsLook(D.look) ? 0 : li[2];
       if (need > P.coins) { showEditar('No te alcanzan las monedas para ese estilo.'); return; }
-      if (need) { P.coins -= need; P.own.push(D.look); }
+      if (need) { P.coins -= need; P.own.push(D.look); if (FB.wal) { var lk = D.look; srvCall('buyLook', { look: lk }).then(function (r) { if (r && r.w) wApply(r.w); }, function () {}); } }
       P.alias = c.v; P.av = { skin: D.skin, look: D.look, shirt: D.shirt };
       D = null; saveP(); $('#coins').textContent = P.coins; if (G) renderAll();
       toast(need ? 'Estilo "' + li[1] + '" comprado. Perfil guardado.' : 'Perfil guardado.', 'good');
@@ -2200,6 +2204,7 @@ if (typeof module !== 'undefined') module.exports = E;
       lapArm = false;
       if (!canReset()) return;
       P.prestige = 0; P.lapDone = false; P.offered = false; saveP();
+      if (FB.wal) srvCall('lapReset').then(function (r) { if (r && r.w) wApply(r.w); }, function () {});
       toast('Empieza la vuelta ' + lapNo() + ' de ' + NLAPS + '. Tu emblema ' + EMBL[P.laps - 1][0] + ' se queda contigo.', 'good');
       if (G && G.H) { renderScore(); renderSeats(); renderMe(); }
       if ($('#lapSlot')) setLapSlot(lapHtml('reset')); else showPerfil();
@@ -2384,6 +2389,69 @@ if (typeof module !== 'undefined') module.exports = E;
       }
     } catch (e) { FB.state = 'No pude hablar con la nube (revisa tu conexión)'; FB.ready = false; }
     accRefresh();
+    if (FB.ready) walStart(user.uid);
+  }
+  /* ---------- Servidor y billetera (16 dic 2026, decisión de Pepe: opción A) ----------
+     Con cuenta, las monedas, el prestigio, el rating, el premio diario, los estilos comprados y las vueltas los guarda
+     el servidor (Firestore wallet/{uid}, que el aparato no puede escribir). El aparato los muestra y, al terminar una
+     partida con bots, le manda el resultado al servidor, que pone límites (1 resultado por minuto, 5,000 monedas al día).
+     Sin cuenta todo sigue como antes, en el aparato. */
+  var WKEYS = ['coins', 'prestige', 'rating', 'orating', 'ow', 'ol', 'dayStreak', 'dayBest', 'lastDay', 'bonusDay', 'laps', 'lapDone', 'own'];
+  var PENDK = 'domino-bravo-pend';
+  async function srvCall(name, data) {
+    await fbLoad();
+    if (!FB.app || !FB.user) throw new Error('sin-cuenta');
+    if (!FB.m.fn) { FB.m.fn = await import(FBV + 'firebase-functions.js'); FB.fns = FB.m.fn.getFunctions(FB.app, 'us-central1'); }
+    var r = await FB.m.fn.httpsCallable(FB.fns, name, { timeout: 20000 })(data || {});
+    return r.data;
+  }
+  function saveLocalP() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* idem */ } }
+  function wRefresh() {
+    if (G && G.H) { renderScore(); renderSeats(); renderMe(); return; }
+    var c = $('#coins'); if (c) c.textContent = P.coins;
+    var pr = $('#prest'); if (pr) pr.textContent = P.prestige;
+    var rk = $('#prank'); if (rk) rk.textContent = rankOf(P.prestige);
+    var lv = $('#plvl'); if (lv) lv.textContent = plOf(P.rating)[1];
+  }
+  function wApply(w) {
+    if (!w || typeof w !== 'object') return;
+    WKEYS.forEach(function (k) { if (w[k] !== undefined && w[k] !== null) P[k] = Array.isArray(w[k]) ? w[k].slice() : w[k]; });
+    FB.wal = true;
+    saveLocalP(); wRefresh();
+  }
+  async function walStart(uid) {
+    try {
+      wApply(await srvCall('walletGet'));
+      var f = FB.m.fs;
+      if (FB.wUn) try { FB.wUn(); } catch (e) { /* idem */ }
+      FB.wUn = f.onSnapshot(f.doc(FB.db, 'wallet', uid), function (s) { if (s.exists() && FB.user && FB.user.uid === uid) wApply(s.data()); }, function () {});
+      walFlush();
+    } catch (e) { FB.walErr = true; }
+  }
+  function pendGet() { try { return JSON.parse(localStorage.getItem(PENDK) || '[]'); } catch (e) { return []; } }
+  function pendSet(q) { try { if (q.length) localStorage.setItem(PENDK, JSON.stringify(q)); else localStorage.removeItem(PENDK); } catch (e) { /* idem */ } }
+  /* Resultado de una partida con bots: se guarda en una cola y se manda al servidor (si no hay red, se reintenta después). */
+  function walBot(r) {
+    if (!FB.user) return;
+    r.uid = FB.user.uid;
+    var q = pendGet(); q.push(r); pendSet(q.slice(-10));
+    walFlush();
+  }
+  async function walFlush() {
+    if (FB.flushing || !FB.user || !FB.wal) return;
+    FB.flushing = true;
+    try {
+      var q = pendGet();
+      while (q.length) {
+        if (q[0].uid !== FB.user.uid) { q.shift(); pendSet(q); continue; }
+        var res = await srvCall('botEnd', q[0]);
+        if (res && res.err === 'pronto') { setTimeout(walFlush, (res.wait || 60000) + 1500); break; }
+        q.shift(); pendSet(q);
+        if (res && res.w) wApply(res.w);
+        if (res && res.capped) toast('Llegaste al tope de monedas del día contra bots. Mañana vuelves a sumar.', 'bad');
+      }
+    } catch (e) { /* sin red: se reintenta con la próxima partida o al volver a abrir */ }
+    FB.flushing = false;
   }
   async function accSaveNow() {
     var ok = await cloudPush();
@@ -2397,7 +2465,7 @@ if (typeof module !== 'undefined') module.exports = E;
     var ok = await cloudPush();
     if (!ok) { toast('No pude guardar en la nube, así que no salgo para no perder tu progreso.', 'bad'); showCuenta(); return; }
     try { await FB.m.au.signOut(FB.auth); } catch (e) { /* idem */ }
-    try { localStorage.removeItem(KEY); localStorage.removeItem(MKEY); localStorage.removeItem(UIDK); } catch (e) { /* idem */ }
+    try { localStorage.removeItem(KEY); localStorage.removeItem(MKEY); localStorage.removeItem(UIDK); localStorage.removeItem(PENDK); localStorage.removeItem(OLK); } catch (e) { /* idem */ }
     location.reload();
   }
   function showCuenta() {
@@ -2951,7 +3019,7 @@ if (typeof module !== 'undefined') module.exports = E;
   }
   function rref(path) { return FB.m.db.ref(FB.rt, 'rooms/' + MP.code + (path ? '/' + path : '')); }
   function mpMe() { return { alias: P.alias || 'Jugador', av: P.av, pr: P.prestige, or: olR(), on: true, bot: !!(MP && MP.auto), left: false, t: (MP && MP.t) || Date.now() }; }
-  function mpTell() { if (MP && FB.m.db) FB.m.db.update(rref('players/' + FB.user.uid), mpMe()).catch(function () {}); }
+  function mpTell() { if (MP && MP.sec) return; if (MP && FB.m.db) FB.m.db.update(rref('players/' + FB.user.uid), mpMe()).catch(function () {}); }
   function mpMsg(t, ok) { var m = $('#mpMsg'); if (m) { m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); } }
 
   /* Entrada: pide cuenta y alias; luego crear mesa o unirse con código. */
@@ -3038,11 +3106,13 @@ if (typeof module !== 'undefined') module.exports = E;
     MP.un.forEach(function (u) { try { u(); } catch (e) { /* idem */ } });
     if (MP.unLog) try { MP.unLog(); } catch (e) { /* idem */ }
     clearTimeout(MP.wT); clearTimeout(MP.nT); clearTimeout(MP.pumpT); clearInterval(MP.ci);
+    clearTimeout(MP.pT); clearInterval(MP.lt); clearInterval(MP.cdI);
     MP = null;
   }
   /* Salir de la mesa. El anfitrión la cierra para todos. Al salir se recarga para volver al juego normal. */
   async function mpLeave(quiet) {
     if (!MP) return;
+    if (MP.sec) return olLeaveNow(quiet);
     var db = FB.m.db, code = MP.code, uid = FB.user && FB.user.uid, w;
     var host = !!(MP.meta ? MP.meta.host === uid : MP.host) && !(mpOnline() && MP.meta.status === 'play');
     lsDel(MESAK);
@@ -3126,7 +3196,7 @@ if (typeof module !== 'undefined') module.exports = E;
     if (a === 'mp-create') { mpCreate(); return; }
     if (a === 'mp-join') { mpJoin(($('#mpCode') || {}).value); return; }
     if (a === 'mp-ol') { olJoin(+b.dataset.i); return; }
-    if (a === 'mp-ol-again') { var oa = MP && MP.meta ? MP.meta.online : +b.dataset.i; if (MP) mpLeave(true); olJoin(oa); return; }
+    if (a === 'mp-ol-again') { var oa = MP && MP.meta ? (MP.sec ? MP.meta.i : MP.meta.online) : +b.dataset.i; if (MP) mpLeave(true); olJoin(oa); return; }
     if (a === 'mp-ol-cancel') { if (MP) mpLeave(true); else mpBusy = false; olCancel = true; showOnline(); return; }
     if (!MP) return;
     var db = FB.m.db;
@@ -3141,6 +3211,7 @@ if (typeof module !== 'undefined') module.exports = E;
       else mpMsg(link, true);
     }
     else if (a === 'mp-share') { try { navigator.share({ title: 'Domino Bravo', text: 'Te invito a mi mesa de Domino Bravo. Código: ' + MP.code, url: mpLink() }).catch(function () {}); } catch (e) { /* idem */ } }
+    else if (a === 'mp-back' && MP.sec) { closeModal(); srvCall('olBack', { code: MP.code }).catch(function () { toast('No pude avisar a la mesa. Revisa tu conexión.', 'bad'); }); }
     else if (a === 'mp-back') { MP.auto = false; MP.strikes = 0; mpTell(); closeModal(); if (G && G.H && !G.H.over) step(); }
     else if (a === 'mp-next') { if (!mpOnline()) mpNext(); }
     else if (!MP.host) return;
@@ -3289,6 +3360,7 @@ if (typeof module !== 'undefined') module.exports = E;
       });
   }
   function mpPlay(i, side) {
+    if (MP.sec) { olPlay(i, side); return; }
     var H = G.H;
     if (MP.pending || MP.mine || MP.auto || H.over || H.turn !== 0) return;
     MP.strikes = 0;
@@ -3307,6 +3379,7 @@ if (typeof module !== 'undefined') module.exports = E;
   }
   /* Se llama en cada cambio de turno. Devuelve true si el turno NO lo juega esta persona ahora. */
   function mpTurn(p) {
+    if (MP.sec) return olTurn(p);
     var H = G.H;
     MP.t0 = Date.now(); mpClockStart(p);
     if (p === 0) {
@@ -3405,6 +3478,7 @@ if (typeof module !== 'undefined') module.exports = E;
   }
   /* Botones del fin de mano y del fin de partida con amigos. */
   function mpHandEnd(won) {
+    if (MP.sec) return olHandEnd(won);
     var over = G.scores[0] >= META || G.scores[1] >= META, peek = '<button type="button" data-act="peek">Ver mesa</button>';
     if (!over) {
       /* En línea: nadie reparte a mano; la siguiente sale sola a los 5 s con cuenta regresiva.
@@ -3427,7 +3501,7 @@ if (typeof module !== 'undefined') module.exports = E;
     G.done = true;
     if (mpOnline()) return olEnd();
     var lines = ['Partida amistosa: no cambia monedas, rating ni prestigio.'], dl = dailyLine();
-    if (dl) { lines.push(dl); saveP(); renderScore(); }
+    if (dl) { lines.push(dl); saveP(); renderScore(); if (FB.wal) srvCall('dailyClaim').then(function (r) { if (r && r.w) wApply(r.w); }, function () {}); }
     var won2 = G.scores[0] >= META;
     return '<div class="final"><div class="mood" aria-hidden="true">' + (won2 ? '🏆' : '🤝') + '</div><h2>' + (won2 ? 'Partida ganada' : 'Partida perdida') + '</h2><ul>' +
       lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul></div>' +
@@ -3436,28 +3510,35 @@ if (typeof module !== 'undefined') module.exports = E;
       (MP.host ? '<button type="button" class="primary" data-act="mp-rematch">Revancha</button>' : '') + '</div>';
   }
 
-  /* ---------- En línea (29 nov 2026): mesas abiertas con entrada de monedas ----------
+  /* ---------- En línea con servidor (16 dic 2026) ----------
      Decisiones de Pepe: te sientan al azar (nunca eliges pareja); si en 20 s no hay 4 personas, los bots completan;
      cada ganador cobra el doble de la entrada menos 10%; sin monedas se juega con bots; rating en línea aparte.
-     Usa la misma base que "Con amigos" (rooms/{código}); lobby/{mesa} apunta a la mesa que se está llenando.
-     El anfitrión es quien crea la mesa; ya en juego, reparte y mueve bots el primer humano conectado en orden de asiento,
-     así la partida sigue aunque alguien se vaya. Límite: sin servidor propio, monedas y reparto viven en los aparatos. */
+     Versión segura: el servidor (Cloud Functions, carpeta functions/) cobra la entrada, reparte, revisa cada jugada,
+     lleva el reloj, mueve los bots y paga. Este aparato solo recibe sus propias fichas (og/{código}/hands/{uid}) y la
+     lista pública de lo que pasa (og/{código}/log), cada cosa con la hora "at" del servidor en que debe mostrarse.
+     Las fichas de los demás se guardan como fichas tapadas (PH) hasta que se juegan o se muestran al final de la mano. */
   var OL = [
     { e: 50, r: 0, lvl: 'medio' }, { e: 100, r: 1050, lvl: 'medio' }, { e: 200, r: 1150, lvl: 'experto' },
     { e: 400, r: 1300, lvl: 'experto' }, { e: 800, r: 1500, lvl: 'leyenda' }, { e: 1500, r: 1800, lvl: 'leyenda' }
   ];
-  var OL_WAIT = 20000, OL_CLOCK = 10, OL_NEXT = 5000, MP_NEXT = 15000, olCancel = false;
+  var OL_WAIT = 20000, OL_CLOCK = 10, OL_GRACE = 2500, OL_NEXT = 5000, MP_NEXT = 15000, olCancel = false;
+  function olHost() { /* (mesas en línea viejas, sin servidor: ya no se usan) */ }
+  var OLK = 'domino-bravo-olmesa', PH = [-9, -9];
   function olPrize(e) { return Math.round(e * 2 * 0.9); }
   function olR() { return P.orating == null ? 1000 : P.orating; }
-  function mpOnline() { return !!(MP && MP.meta && MP.meta.online != null); }
-  function olDelta(mine, opp, won) {
-    var exp = 1 / (1 + Math.pow(10, (opp - mine) / 400)), d = Math.round(ELO_K * ((won ? 1 : 0) - exp));
-    return won ? Math.max(1, d) : Math.min(-1, d);
+  function mpOnline() { return !!(MP && (MP.sec || (MP.meta && MP.meta.online != null))); }
+  function sNow() { return Date.now() + ((MP && MP.off) || 0); }
+  function olErr(e) {
+    var m = String((e && e.message) || '');
+    if (/monedas/.test(m)) return 'No te alcanzan las monedas para esa mesa.';
+    if (/rating/.test(m)) return 'Esa mesa todavía no se abre con tu rating en línea.';
+    if (/llena/.test(m)) return 'No encontré mesa libre. Intenta de nuevo.';
+    return 'No pude conectar. Revisa tu conexión e intenta de nuevo.';
   }
   function showOnline(msg) {
     var head = '<p class="eyebrow">En línea</p>';
     if (mpOnline()) {
-      if (MP.meta.status === 'lobby') showOlWait(); else if (G && G.mp) closeModal();
+      if (MP.meta && MP.meta.status === 'lobby') showOlWait(); else if (G && G.mp) closeModal(); else showOlWait();
       return;
     }
     if (MP) { openModal(head + '<h2>Estás en una mesa de amigos</h2><p>Sal de la mesa de amigos para jugar en línea.</p><div class="acts"><button type="button" data-act="menu">Volver</button></div>', false); return; }
@@ -3482,59 +3563,77 @@ if (typeof module !== 'undefined') module.exports = E;
       (msg ? '<div class="msg" role="status">' + msg + '</div>' : '') +
       '<div class="lvls">' + rows + '</div>' +
       (P.coins < OL[0].e ? '<p class="note">No te alcanza para la entrada más barata. Juega con bots y cobra tu premio diario para juntar monedas.</p>' : '') +
-      '<p class="note">Te sentamos al azar con otras personas: nadie elige pareja. Si en 20 segundos no llegan cuatro, los bots completan la mesa. La entrada se cobra al empezar; si sales antes de terminar, la pierdes. Cada ganador cobra el doble de la entrada menos 10%. Reloj de ' + OL_CLOCK + ' segundos por jugada.</p>' +
+      '<p class="note">Te sentamos al azar con otras personas: nadie elige pareja. Si en 20 segundos no llegan cuatro, los bots completan la mesa. La entrada se cobra al sentarte; si cancelas antes de que empiece, se te devuelve, y si sales a mitad de partida, la pierdes. Cada ganador cobra el doble de la entrada menos 10%. Reloj de ' + OL_CLOCK + ' segundos por jugada.</p>' +
       '<div class="acts"><button type="button" data-act="menu">Volver</button></div>', false);
   }
-  async function olCreate(i) {
-    var db = FB.m.db, uid = FB.user.uid;
-    for (var t = 0; t < 6; t++) {
-      var code = ''; for (var j = 0; j < 5; j++) code += MPABC[Math.floor(Math.random() * MPABC.length)];
-      var r = await db.runTransaction(db.ref(FB.rt, 'rooms/' + code + '/meta'), function (cur) {
-        return cur === null ? { host: uid, status: 'lobby', clock: OL_CLOCK, lvl: OL[i].lvl, match: 0, mate: '', t: Date.now(), online: i, entry: OL[i].e } : undefined;
-      }, { applyLocally: false });
-      if (r.committed) return code;
-    }
-    throw new Error('codigo');
-  }
-  function olFresh(c) { return !!(c && c.code && Math.abs(Date.now() - (c.t || 0)) < OL_WAIT - 3000); }
-  /* Busca la mesa que se está llenando en esa entrada; si no hay, crea una y la anuncia en lobby/{mesa}. */
-  async function olJoin(i, tries) {
-    tries = tries || 0;
+  /* Pide asiento al servidor: cobra la entrada y devuelve el código de la mesa que se está llenando. */
+  async function olJoin(i) {
     var t = OL[i];
     if (!t) { showOnline(); return; }
     if (P.coins < t.e) { showOnline('No te alcanzan las monedas para la Mesa de ' + t.e + '.'); return; }
     if (mpBusy) return;
     mpBusy = true; olCancel = false; showOlWait();
-    var code = null, why = '';
-    try {
-      var db = await rtLoad(), lref = db.ref(FB.rt, 'lobby/' + i);
-      var cur = (await db.get(lref)).val();
-      if (olFresh(cur)) code = cur.code;
-      else {
-        var mine = await olCreate(i);
-        var tx = await db.runTransaction(lref, function (c) { return olFresh(c) ? undefined : { code: mine, t: Date.now() }; }, { applyLocally: false });
-        if (tx.committed) code = mine;
-        else {
-          code = tx.snapshot.val().code;
-          db.update(db.ref(FB.rt, 'rooms/' + mine + '/meta'), { status: 'closed' }).catch(function () {});
-        }
-      }
-      if (olCancel) { mpBusy = false; return; }
-      await mpEnter(code);
-    } catch (e) {
-      why = e && e.mp ? e.mp : 'red';
-      if (code && FB.m.db) FB.m.db.runTransaction(FB.m.db.ref(FB.rt, 'lobby/' + i), function (c) { return c && c.code === code ? null : undefined; }).catch(function () {});
-    }
+    var r;
+    try { r = await srvCall('olJoin', { i: i, alias: P.alias, av: P.av }); }
+    catch (e) { mpBusy = false; if (!olCancel) showOnline(olErr(e)); return; }
     mpBusy = false;
-    if (!why) { if (olCancel) mpLeave(true); return; }
-    if (olCancel) return;
-    if (why !== 'red' && tries < 4) { setTimeout(function () { olJoin(i, tries + 1); }, 400 + Math.random() * 600); return; }
-    showOnline(why === 'red' ? 'No pude conectar. Revisa tu conexión e intenta de nuevo.' : 'No encontré mesa libre. Intenta de nuevo.');
+    if (r && typeof r.coins === 'number') { P.coins = r.coins; saveLocalP(); wRefresh(); }
+    if (olCancel) { srvCall('olLeave', { code: r.code }).catch(function () {}); return; }
+    try { await olEnter(r.code); } catch (e) { showOnline(olErr(e)); }
   }
-  /* Sala de espera: cuenta regresiva de 20 s; el anfitrión empieza al llenarse o al acabar el tiempo. */
+  async function olEnter(code) {
+    var db = await rtLoad(), uid = FB.user.uid;
+    if (MP) mpStop();
+    MP = { sec: true, code: code, host: false, k: 0, meta: null, players: {}, match: -1, next: 0, buf: {}, un: [], unLog: null, pending: false, auto: false,
+      off: 0, hand: null, fin: null, res: null, begun: false, pokeT: 0, ghost: null, cp: null, left: null };
+    lsSet(OLK, code);
+    var ref = function (p) { return db.ref(FB.rt, 'og/' + code + '/' + p); };
+    MP.un.push(db.onValue(db.ref(FB.rt, '.info/serverTimeOffset'), function (s) { if (MP) MP.off = s.val() || 0; }));
+    MP.un.push(db.onValue(db.ref(FB.rt, '.info/connected'), function (s) {
+      if (!MP || s.val() !== true) return;
+      db.onDisconnect(ref('players/' + uid + '/on')).set(false);
+      db.set(ref('players/' + uid + '/on'), true).catch(function () {});
+    }));
+    MP.un.push(db.onValue(ref('players'), function (s) { if (MP) { MP.players = s.val() || {}; olOnPlayers(); } }));
+    MP.un.push(db.onValue(ref('hands/' + uid), function (s) { if (!MP) return; var v = s.val(); MP.hand = v ? JSON.parse(v) : null; olPumpSoon(0); }));
+    MP.un.push(db.onValue(ref('res/' + uid), function (s) { if (MP) { MP.res = s.val(); olResLine(); } }));
+    MP.un.push(db.onValue(ref('meta'), function (s) { if (MP) olOnMeta(s.val()); }, function () { if (MP) { lsDel(OLK); mpStop(); showOnline('No pude conectar. Revisa tu conexión e intenta de nuevo.'); } }));
+  }
+  function olOnMeta(meta) {
+    if (!meta || meta.status === 'closed' || (meta.status === 'done' && !MP.begun)) {
+      lsDel(OLK); mpStop();
+      if (meta && meta.status === 'done') return;
+      showOnline(meta ? 'La mesa se cerró.' : 'Esa mesa ya no existe.');
+      return;
+    }
+    MP.meta = meta;
+    if (meta.status === 'lobby') { showOlWait(); return; }
+    if (!MP.begun) { olBegin(); return; }
+    if (G && G.mp && G.H) { olClock(); renderSeats(); }
+  }
+  function olPlayersList() {
+    var pl = MP.players || {};
+    return Object.keys(pl).filter(function (u) { return pl[u] && pl[u].t; }).sort(function (a, b) { return (pl[a].t || 0) - (pl[b].t || 0) || (a < b ? -1 : 1); }).slice(0, 4);
+  }
+  function olOnPlayers() {
+    var me = MP.players[FB.user.uid] || {};
+    var wasAuto = MP.auto;
+    MP.auto = !!me.bot;
+    if (G && G.mp && MP.begun) {
+      [1, 2, 3].forEach(function (p) { var b = BOTS[G.seats[p]], pl = b && b.human && MP.players[b.uid]; if (pl) { b.name = pl.alias || b.name; if (pl.av) { b.skin = pl.av.skin; b.look = pl.av.look; b.shirt = pl.av.shirt; } } });
+      if (MP.auto && !wasAuto) {
+        openModal('<p class="eyebrow">En línea</p><h2>Un bot está jugando por ti</h2><p>Dejaste pasar el reloj tres veces seguidas. Para que la mesa no se frene, un bot juega tu mano hasta que vuelvas.</p>' +
+          '<div class="acts"><button type="button" class="primary" data-act="mp-back">Volver a jugar</button></div>', true);
+      }
+      if (G.H) { renderSeats(); renderMe(); }
+      return;
+    }
+    if (MP.meta && MP.meta.status === 'lobby') showOlWait();
+  }
+  /* Sala de espera: cuenta regresiva de 20 s; al llegar a cero cualquiera le avisa al servidor para que empiece. */
   function showOlWait() {
-    var m = MP && MP.meta, list = m ? mpPlayersList() : [], pl = (MP && MP.players) || {};
-    var left = m ? Math.max(0, Math.ceil((OL_WAIT - (Date.now() - (m.t || Date.now()))) / 1000)) : null;
+    var m = MP && MP.meta, list = m ? olPlayersList() : [], pl = (MP && MP.players) || {};
+    var left = m ? Math.max(0, Math.ceil((OL_WAIT - (sNow() - (m.t || sNow()))) / 1000)) : null;
     var e = m ? m.entry : null;
     var rows = list.map(function (u, i) {
       var x = pl[u] || {};
@@ -3544,68 +3643,252 @@ if (typeof module !== 'undefined') module.exports = E;
     for (var k = list.length; k < 4; k++) rows += '<div class="row free">' + (m ? 'Esperando…' : 'Buscando…') + '</div>';
     openModal('<p class="eyebrow">En línea</p><h2>' + (e ? 'Mesa de ' + e : 'Buscando mesa') + '</h2><div class="lobby">' +
       '<p id="olInfo">' + (m ? list.length + ' de 4 personas. Los bots completan en <b>' + left + ' s</b>.' : 'Buscando una mesa…') + '</p>' + rows +
-      '<p class="note">Los asientos se reparten al azar al empezar. La entrada se cobra cuando empieza la partida.</p>' +
+      '<p class="note">Los asientos se reparten al azar al empezar. Ya pagaste la entrada; si cancelas antes de empezar, se te devuelve.</p>' +
       '<div class="acts"><button type="button" data-act="mp-ol-cancel">Cancelar</button></div></div>', false);
     if (MP && m && !MP.lt) MP.lt = setInterval(olLobbyTick, 500);
   }
   function olLobbyTick() {
-    if (!MP || !MP.meta || MP.meta.status !== 'lobby' || MP.meta.online == null) { if (MP) { clearInterval(MP.lt); MP.lt = null; } return; }
-    var m = MP.meta, n = mpPlayersList().length, age = Date.now() - (m.t || 0), host = m.host === FB.user.uid;
+    if (!MP || !MP.meta || MP.meta.status !== 'lobby') { if (MP) { clearInterval(MP.lt); MP.lt = null; } return; }
+    var m = MP.meta, n = olPlayersList().length, now = sNow(), age = now - (m.t || 0);
     var info = $('#olInfo');
     if (info) info.innerHTML = n + ' de 4 personas. Los bots completan en <b>' + Math.max(0, Math.ceil((OL_WAIT - age) / 1000)) + ' s</b>.';
-    if (info && $('#modalCard .lobby') && $('#modalCard .lobby').querySelectorAll('.row:not(.free)').length !== n) showOlWait();
-    if (host && !MP.starting && (n >= 4 || age >= OL_WAIT)) { MP.starting = true; olStart(); }
-    /* Si quien creó la mesa se fue sin avisar, busco otra. */
-    if (!host && age > OL_WAIT + 12000) { var i = m.online; clearInterval(MP.lt); MP.lt = null; mpLeave(true); olJoin(i); }
+    if (age > OL_WAIT + 500 && now - MP.pokeT > 2500) { MP.pokeT = now; srvCall('olPoke', { code: MP.code }).catch(function () {}); }
   }
-  function olStart() {
-    var m = MP.meta, i = m.online, list = mpPlayersList().slice().sort(function () { return Math.random() - 0.5; });
-    var pool = lvOf(m.lvl || 'medio').bots.slice().sort(function () { return Math.random() - 0.5; }), seats = {};
-    for (var s = 0; s < 4; s++) seats[s] = list[s] ? { u: list[s] } : { b: pool.shift() };
-    var db = FB.m.db;
-    db.runTransaction(db.ref(FB.rt, 'lobby/' + i), function (c) { return c && c.code === MP.code ? null : undefined; }).catch(function () {});
-    db.update(rref('meta'), { seats: seats, status: 'play', match: 1 }).catch(function () { MP.starting = false; toast('No pude empezar. Revisa tu conexión.', 'bad'); });
+  /* Empieza la partida: arma la mesa vista desde mi asiento y lee la lista de lo que pasa. */
+  function olBegin() {
+    var meta = MP.meta, uid = FB.user.uid, k = -1, db = FB.m.db;
+    if (!meta.seats) return;
+    [0, 1, 2, 3].forEach(function (i) { if (meta.seats[i] && meta.seats[i].u === uid) k = i; });
+    if (k < 0) { lsDel(OLK); mpStop(); showOnline('Esa mesa ya empezó sin ti.'); return; }
+    MP.k = k; MP.begun = true; MP.match = 1; MP.next = 0; MP.buf = {};
+    clearInterval(MP.lt); MP.lt = null; clearTimeout(timer);
+    var seats = [null];
+    [1, 2, 3].forEach(function (l) {
+      var s = meta.seats[can(l)];
+      if (s.b && BOTS[s.b]) { seats[l] = s.b; return; }
+      var pl = MP.players[s.u] || {}, av = pl.av || {}, id = 'mp:' + s.u;
+      BOTS[id] = { name: pl.alias || 'Jugador', skin: av.skin || '#d9a577', look: LOOKS[av.look] ? av.look : 'me', shirt: av.shirt || '#f3ecdc', level: 'medio', human: true, uid: s.u };
+      seats[l] = id;
+    });
+    G = { mp: true, scores: [0, 0], handNo: 0, H: null, lastKey: null, level: 'medio', seats: seats };
+    peekOn = false; resultMemo = null; sel = null; callTarget = null; callMode = false; betOpen = false; waitArm = false; lastMsg = '';
+    MP.or0 = (MP.players[uid] || {}).or || olR();
+    G.myPr = (MP.players[uid] || {}).pr != null ? MP.players[uid].pr : P.prestige;
+    closeModal(); say('Repartiendo…');
+    MP.unLog = db.onChildAdded(db.ref(FB.rt, 'og/' + MP.code + '/log'), function (s) {
+      if (!MP) return;
+      var a = JSON.parse(s.val());
+      MP.buf[+s.key] = a;
+      if (a.k === 'fin') MP.fin = a;
+      olPumpSoon(30);
+    });
   }
-  /* Ya en juego: reparte y mueve bots el primer humano conectado en orden de asiento. */
-  function olHost() {
-    if (!mpOnline() || MP.meta.status !== 'play' || !MP.meta.seats) return;
-    var seats = MP.meta.seats, pl = MP.players || {}, who = null;
-    for (var s = 0; s < 4 && !who; s++) { var u = seats[s] && seats[s].u, x = u && pl[u]; if (x && !x.left && x.on !== false) who = u; }
-    var was = MP.host;
-    MP.host = who === FB.user.uid;
-    if (MP.host && !was && G && G.mp && G.H) {
-      mpWatch();
-      if (G.H.over && G.scores[0] < META && G.scores[1] < META) { clearTimeout(MP.nT); MP.nT = setTimeout(mpNext, 4000); }
+  function olPumpSoon(ms) { if (!MP) return; clearTimeout(MP.pT); MP.pT = setTimeout(olPump, Math.max(0, ms || 0)); }
+  /* Aplica en orden lo recibido, cada cosa a su hora. Si hay atraso (recargó la página), salta a la mano actual sin animaciones. */
+  function olPump() {
+    if (!MP || !MP.begun || !G || !G.mp) return;
+    var now = sNow();
+    if (MP.next === 0) {
+      var ld = -1;
+      Object.keys(MP.buf).forEach(function (k) { var a = MP.buf[k]; if (a.k === 'deal' && a.at <= now) ld = Math.max(ld, +k); });
+      if (ld > 0) { G.handNo = MP.buf[ld].hn - 1; for (var j = 0; j < ld; j++) delete MP.buf[j]; MP.next = ld; }
+    }
+    while (MP && MP.buf[MP.next] !== undefined) {
+      var a = MP.buf[MP.next];
+      now = sNow();
+      if (a.at > now + 30) { olPumpSoon(a.at - now); return; }
+      if (a.k === 'deal' && (!MP.hand || MP.hand.hn < a.hn)) { olPumpSoon(300); return; }
+      var nx = MP.buf[MP.next + 1], fast = !!(nx && nx.at <= now);
+      delete MP.buf[MP.next]; MP.next++;
+      if (!olApply(a, fast)) { olResync(); return; }
     }
   }
-  function olEnd() {
-    var m = MP.meta, e = m.entry || 0, won = G.scores[0] >= META, key = MP.code + ':' + m.match, lines = [];
-    var opp = [1, 3].map(function (p) {
-      var b = BOTS[G.seats[p]];
-      if (b && b.human) return (MP.players[b.uid] || {}).or || 1000;
-      return BOT_ELO[m.lvl] || 1150;
+  function olResync() {
+    MP.des = (MP.des || 0) + 1;
+    if (MP.des > 3) { toast('No pude sincronizar la mesa. Sal y vuelve a entrar.', 'bad'); return; }
+    toast('Reacomodando la mesa…');
+    if (MP.unLog) try { MP.unLog(); } catch (e) { /* idem */ }
+    MP.begun = false; MP.ghost = null; MP.pending = false; clearTimeout(MP.pT);
+    olBegin();
+  }
+  function olSame(a, b) { return a && b && ((a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0])); }
+  function olOver(o) { return o ? { type: o.type, winner: o.winner == null ? undefined : loc(o.winner), blocker: o.blocker == null ? undefined : loc(o.blocker) } : null; }
+  function olEv(ev) {
+    return (ev || []).map(function (e) {
+      var x = Object.assign({}, e);
+      if (x.caller != null) x.caller = loc(x.caller);
+      if (x.target != null) x.target = loc(x.target);
+      return x;
     });
-    var oppR = Math.round((opp[0] + opp[1]) / 2), oldR = olR(), d = olDelta(oldR, oppR, won);
-    if (P.olDone !== key) {
-      P.olDone = key;
-      if (won) { P.coins += olPrize(e); P.ow = (P.ow || 0) + 1; } else P.ol = (P.ol || 0) + 1;
-      P.orating = Math.max(0, oldR + d);
-      var dl = dailyLine(); if (dl) MP.olDaily = dl;
-      saveP(); renderScore(); mpTell();
-    } else { d = (P.orating || 1000) - oldR; }
-    lines.push(won ? 'Cobraste ' + olPrize(e) + ' monedas (entrada de ' + e + ').' : 'Perdiste la entrada de ' + e + ' monedas.');
-    lines.push('Rating en línea: ' + (won ? P.orating - Math.abs(d) : P.orating + Math.abs(d)) + ' → ' + P.orating + ' (' + (won ? '+' : '−') + Math.abs(d) + ').');
-    if (MP.olDaily) lines.push(MP.olDaily);
-    return '<div class="final"><div class="mood" aria-hidden="true">' + (won ? '🏆' : '😤') + '</div><h2>' + (won ? 'Partida ganada' : 'Partida perdida') + '</h2><ul>' +
-      lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul></div>' +
-      '<div class="acts"><button type="button" data-act="peek">Ver mesa</button><button type="button" data-act="mp-leave">Salir</button>' +
-      (P.coins >= e ? '<button type="button" class="primary" data-act="mp-ol-again" data-i="' + m.online + '">Jugar otra</button>' : '') + '</div>';
+  }
+  /* El servidor manda el estado público después de cada jugada: turno, fin de mano, cantos pendientes. */
+  function olSt(H, st) {
+    H.turn = loc(st.turn); H.over = olOver(st.over);
+    H.calls = (st.calls || []).map(function (c) { return { caller: loc(c.caller), target: loc(c.target) }; });
+    H.waits = (st.waits || []).map(function (w) { return { caller: loc(w.caller), target: loc(w.target), X: w.X }; });
+    var wu = {}; Object.keys(st.waitUsed || {}).forEach(function (s) { if (st.waitUsed[s]) wu[loc(+s)] = true; });
+    H.waitUsed = wu;
+  }
+  function olApply(a, fast) {
+    var H = G.H, p, ev;
+    if (!a || !a.k) return false;
+    if (a.k === 'deal') {
+      if (H && H.over) H.scored = true;
+      /* El servidor cuenta por asientos (0 y 2 contra 1 y 3); aquí "Nosotros" es siempre mi pareja. */
+      G.scores = MP.k % 2 ? [a.sc[1], a.sc[0]] : a.sc.slice();
+      var mine = MP.hand && MP.hand.hn === a.hn ? MP.hand.t.map(function (t) { return t.slice(); }) : null;
+      var Hc = E.newHand(0, false, function () { return 0.5; });
+      Hc.hands = [0, 1, 2, 3].map(function (l) { return l === 0 && mine ? mine : [0, 0, 0, 0, 0, 0, 0].map(function () { return PH.slice(); }); });
+      Hc.turn = Hc.starter = loc(a.st); Hc.needSix = !!a.six; Hc.blind = !mine;
+      G.handNo = a.hn; G.H = Hc; G.lastKey = null; G.done = false;
+      flyKey = null; lastRect = null; lastMsg = ''; sel = null; callTarget = null; callMode = false;
+      betOpen = false; waitArm = false; peekOn = false; resultMemo = null; comboSt = 0; passRun = 0; curL = null;
+      MP.ghost = null; MP.pending = false;
+      clearInterval(MP.cdI);
+      if (!fast) { closeModal(); step(); }
+      return true;
+    }
+    if (a.k === 'fin') { MP.fin = a; return true; }
+    if (!H || typeof a.s !== 'number') return false;
+    p = loc(a.s);
+    if (a.k === 'pass') {
+      E.passTurn(H, p); olSt(H, a.st); ev = olEv(a.ev);
+      if (fast) { passRun++; return true; }
+      if (p === 0) { callTarget = null; callMode = false; waitArm = false; sel = null; lastMsg = 'Pasaste. '; toast('No tenías ficha: pasaste.'); }
+      else { bubble(p, 'Paso'); lastMsg = nm(p) + ' pasó. '; }
+      passHit();
+      applyEvents(ev); step();
+      return true;
+    }
+    if (a.k !== 'play') return false;
+    var i = -1;
+    if (p === 0 && !H.blind) {
+      i = H.hands[0].findIndex(function (t) { return olSame(t, a.t); });
+      if (i < 0 && MP.ghost && olSame(MP.ghost.t, a.t)) { H.hands[0].splice(MP.ghost.i, 0, MP.ghost.t); i = MP.ghost.i; MP.ghost = null; }
+    } else { i = 0; H.hands[p][0] = a.t.slice(); }
+    if (i < 0) return false;
+    if (p === 0) { MP.ghost = null; MP.pending = false; }
+    var t = H.hands[p][i], call = a.call == null ? null : loc(a.call), says = [];
+    var betOk = a.bet ? E.declareBet(H, p, a.bet) : false;
+    E.playTile(H, p, i, a.side, call, !!a.wait);
+    olSt(H, a.st); ev = olEv(a.ev);
+    if (a.rev) H.hands = [0, 1, 2, 3].map(function (l) { return a.rev[can(l)].map(function (x) { return x.slice(); }); });
+    G.lastKey = keyOf(a.side); G.lastBy = p; passRun = 0;
+    if (fast) return true;
+    if (p === 0) { lastMsg = ''; sel = null; callTarget = null; callMode = false; betOpen = false; waitArm = false; }
+    else {
+      lastMsg = nm(p) + ' puso el ' + t[0] + '-' + t[1] + '. ';
+      if (betOk) { says.push('Canto ' + a.bet); lastMsg += 'Cantó ' + a.bet + '. '; }
+      if (call != null) says.push(call === 0 ? 'Tú pasas' : nm(call) + ' pasa');
+      if (a.wait) says.push('Aquí te espero');
+      if (says.length) bubble(p, says.join(' · '));
+    }
+    applyEvents(ev); step(); fly(p);
+    return true;
+  }
+  /* Mi jugada: la ficha sale de mi mano al instante y la mesa se actualiza cuando el servidor la confirma. */
+  function olPlay(i, side) {
+    var H = G.H;
+    if (MP.pending || MP.auto || H.over || H.turn !== 0 || !H.hands[0][i]) return;
+    var t = H.hands[0][i].slice(), a = { code: MP.code, n: MP.next, t: t, side: side, call: callTarget == null ? null : can(callTarget), wait: !!waitArm, bet: betOf(0) };
+    MP.pending = true; MP.ghost = { t: t, i: i }; H.hands[0].splice(i, 1);
+    sel = null; callTarget = null; callMode = false; betOpen = false; waitArm = false;
+    renderAll(); say('Jugando…');
+    function undo(msg) {
+      if (!MP || !MP.ghost || !G || G.H !== H) return;
+      H.hands[0].splice(MP.ghost.i, 0, MP.ghost.t); MP.ghost = null; MP.pending = false;
+      toast(msg, 'bad'); step();
+    }
+    srvCall('olMove', a).then(function (r) {
+      if (r && r.err) undo(r.err === 'turno' || r.err === 'vieja' ? 'Ya no era tu turno.' : 'No se pudo hacer esa jugada.');
+    }, function () { undo('No se pudo enviar la jugada. Revisa tu conexión.'); });
+  }
+  /* Reloj: lo lleva el servidor (meta.dl). Aquí solo se muestra y, si se pasa la hora, se le avisa. */
+  function olClock() {
+    clearInterval(MP.ci); MP.cp = null; MP.left = null;
+    var m = MP.meta;
+    if (!m || m.status !== 'play' || m.turn == null || !m.dl || !G || !G.H || G.H.over) return;
+    var p = loc(m.turn), dl = m.dl, b = p === 0 ? null : BOTS[G.seats[p]], pl = p === 0 ? MP.players[FB.user.uid] : b && b.human ? MP.players[b.uid] : null;
+    var shows = !!pl && !pl.bot && pl.on !== false && !pl.left;
+    function tick() {
+      if (!MP || !G || !G.H || MP.meta !== m) { clearInterval(MP && MP.ci); return; }
+      var now = sNow();
+      if (shows && G.H.turn === p) {
+        var left = Math.max(0, Math.ceil((dl - OL_GRACE - now) / 1000));
+        if (left !== MP.left || MP.cp !== p) {
+          MP.cp = p; MP.left = left;
+          var els = document.querySelectorAll('.mpclk');
+          if (!els.length) { renderSeats(); renderMe(); }
+          else els.forEach(function (el) { el.textContent = left + ' s'; el.classList.toggle('low', left <= 3); });
+        }
+      }
+      if (now > dl + 400 + MP.k * 250 && now - MP.pokeT > 3000) { MP.pokeT = now; srvCall('olPoke', { code: MP.code }).catch(function () {}); }
+    }
+    MP.ci = setInterval(tick, 250); tick();
+  }
+  function olTurn(p) {
+    olClock();
+    if (p === 0) {
+      if (MP.auto) { say('Un bot juega por ti.'); return true; }
+      if (MP.pending) return true;
+      if (!E.canPlay(G.H, 0)) { say(lastMsg + 'No tienes ficha para el ' + G.H.ends[0] + ' ni el ' + G.H.ends[1] + ': pasas.'); return true; }
+      return false;
+    }
+    if (!G.H.first) say('Mano ' + G.handNo + ': sale ' + nm(p) + (G.H.needSix ? ' con el doble seis.' : '.'));
+    else say(lastMsg + 'Juega ' + nm(p) + '.');
+    return true;
+  }
+  /* Fin de mano: la siguiente sale sola a los pocos segundos (la reparte el servidor). */
+  function olHandEnd() {
+    var over = G.scores[0] >= META || G.scores[1] >= META, peek = '<button type="button" data-act="peek">Ver mesa</button>';
+    if (over || MP.fin) { G.done = true; return olEnd(); }
+    var nextAt = null;
+    Object.keys(MP.buf).forEach(function (k) { var a = MP.buf[k]; if (a.k === 'deal' && (nextAt == null || a.at < nextAt)) nextAt = a.at; });
+    var end = nextAt || (sNow() + 5000);
+    clearInterval(MP.cdI);
+    MP.cdI = setInterval(function () {
+      var left = Math.max(0, Math.ceil((end - sNow()) / 1000)), el = document.getElementById('olCd');
+      if (el) el.textContent = left > 0 ? 'Siguiente mano en ' + left + '…' : 'Repartiendo…';
+      if (!MP || left <= 0 || !G || !G.H || !G.H.over) clearInterval(MP && MP.cdI);
+    }, 250);
+    return '<p class="note" id="olCd">Siguiente mano en ' + Math.max(1, Math.ceil((end - sNow()) / 1000)) + '…</p><div class="acts">' + peek + '</div>';
+  }
+  function olResLine() {
+    var el = document.getElementById('olDaily');
+    if (!el || !MP || !MP.res) return;
+    if (MP.res.daily) { el.textContent = 'Premio diario: ' + MP.res.daily + ' monedas.'; el.hidden = false; }
+  }
+  function olEnd() {
+    var m = MP.meta, e = m.entry || 0, f = MP.fin, r = f && f.res ? f.res[FB.user.uid] : null;
+    var won = r ? r.won : G.scores[0] >= META, lines = [];
+    if (r) {
+      lines.push(won ? 'Cobraste ' + r.prize + ' monedas (entrada de ' + e + ').' : 'Perdiste la entrada de ' + e + ' monedas.');
+      lines.push('Rating en línea: ' + MP.or0 + ' → ' + (MP.or0 + r.od) + ' (' + (r.od > 0 ? '+' : '−') + Math.abs(r.od) + ').');
+    } else lines.push(won ? 'Ganaste. El premio llega en un momento.' : 'Perdiste la entrada de ' + e + ' monedas.');
+    lsDel(OLK); clearInterval(MP.ci);
+    var html = '<div class="final"><div class="mood" aria-hidden="true">' + (won ? '🏆' : '😤') + '</div><h2>' + (won ? 'Partida ganada' : 'Partida perdida') + '</h2><ul>' +
+      lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '<li id="olDaily"' + (MP.res && MP.res.daily ? '' : ' hidden') + '>' + (MP.res && MP.res.daily ? 'Premio diario: ' + MP.res.daily + ' monedas.' : '') + '</li></ul></div>' +
+      '<div class="acts"><button type="button" data-act="peek">Ver mesa</button><button type="button" data-act="mp-leave-now">Salir</button>' +
+      '<button type="button" class="primary" data-act="mp-ol-again" data-i="' + m.i + '">Jugar otra</button></div>';
+    return html;
+  }
+  /* Salir: en la sala de espera se devuelve la entrada; a mitad de partida se pierde y un bot juega ese asiento. */
+  async function olLeaveNow(quiet) {
+    var code = MP.code, done = MP.meta && MP.meta.status === 'done';
+    lsDel(OLK);
+    mpStop();
+    var w = done ? Promise.resolve() : srvCall('olLeave', { code: code }).catch(function () {});
+    if (quiet) { if (G && G.mp) G = null; await w; return; }
+    try { await Promise.race([w, new Promise(function (r) { setTimeout(r, 2500); })]); } catch (e) { /* idem */ }
+    location.reload();
   }
   /* Al abrir el juego: si vengo de un link de invitación (?mesa=CÓDIGO) o estaba sentado en una mesa, vuelvo a ella. */
   function mpAuto() {
     if (MP || mpBusy) return;
     var saved = lsGet(MESAK);
     if (!FB.user) { if (mpWant) showAmigos(); return; }
+    var ols = lsGet(OLK);
+    if (ols && !mpWant) { olEnter(ols).catch(function () { lsDel(OLK); }); return; }
     if (mpWant) { if (!P.alias) showAmigos(); else mpJoin(mpWant); }
     else if (saved) mpJoin(saved, true);
   }

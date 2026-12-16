@@ -1,0 +1,12 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": ["node_modules", "test", ".git", "*.log"],
+      "predeploy": ["node functions/tools/sync-engine.js"]
+    }
+  ],
+  "database": { "rules": "database.rules.json" },
+  "firestore": { "rules": "firestore.rules" }
+}

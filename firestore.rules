@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Progreso guardado del jugador (emblemas, estadísticas, ajustes). Solo su dueño.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Billetera (monedas, prestigio, rating): la escribe SOLO el servidor. El dueño puede leerla.
+    match /wallet/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,33 @@
+# Instala el servidor de Domino Bravo en Firebase (Cloud Functions y reglas) cada vez que cambia.
+# Necesita el secreto FIREBASE_SERVICE_ACCOUNT (la llave JSON de una cuenta de servicio del proyecto domino-bravo).
+# En la rama "servidor" solo se instalan las funciones; en "main" también las reglas de las bases de datos.
+name: Servidor (Firebase)
+on:
+  push:
+    branches: [main, servidor]
+    paths: ['functions/**', 'firebase.json', '.firebaserc', 'firestore.rules', 'database.rules.json', 'index.html', '.github/workflows/servidor.yml']
+  workflow_dispatch:
+concurrency: { group: servidor, cancel-in-progress: false }
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Instalar
+        run: npm ci
+        working-directory: functions
+      - name: Pruebas del servidor
+        run: npm test
+        working-directory: functions
+      - name: Instalar en Firebase
+        env:
+          LLAVE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$LLAVE" ]; then echo "Falta el secreto FIREBASE_SERVICE_ACCOUNT: no se instala nada."; exit 1; fi
+          printf '%s' "$LLAVE" > "$RUNNER_TEMP/llave.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/llave.json"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then QUE="functions,firestore:rules,database"; else QUE="functions"; fi
+          npx --yes firebase-tools@13 deploy --only "$QUE" --project domino-bravo --non-interactive --force
+          rm -f "$RUNNER_TEMP/llave.json"
