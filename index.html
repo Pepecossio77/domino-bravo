@@ -157,7 +157,7 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:12
 #betPop small{color:var(--muted);font-size:12.5px;line-height:1.25}
 #betPop button{text-align:left;display:grid;gap:1px}
 #betPop button span{font-weight:500;font-size:13px;color:var(--muted)}
-#btnPass,.acts .primary{background:var(--accent);border-color:var(--accent);color:#1d1a16}
+#btnPass,.acts .primary,#btnSing.backme{background:var(--accent);border-color:var(--accent);color:#1d1a16}
 
 #toasts{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:grid;gap:6px;z-index:40;width:min(92vw,460px);pointer-events:none}
 .toast{background:#fffaf0;color:#1d1a16;border-left:6px solid var(--muted);border-radius:10px;padding:9px 14px;font-weight:600;box-shadow:0 8px 22px rgba(0,0,0,.45);animation:tin .25s ease-out}
@@ -1450,6 +1450,11 @@ if (typeof module !== 'undefined') module.exports = E;
     var canB = mine && E.canBet(H, 0), canW = mine && E.canWait(H, 0), myBet = betOf(0);
     var anyArm = callMode || callTarget != null || waitArm || !!myBet;
     bs.disabled = !(mine && H.first && moves.length);
+    /* 16 dic: mientras un bot juega por ti (amigos o en línea), este botón dice "Volver a jugar" y siempre está a mano. */
+    var botMe = !!(G.mp && MP && MP.auto);
+    bs.textContent = botMe ? 'Volver a jugar' : 'Cantar';
+    bs.classList.toggle('backme', botMe);
+    if (botMe) { bs.disabled = false; betOpen = false; }
     bs.classList.toggle('armed', anyArm || betOpen);
     bp.hidden = true;
     if (bs.disabled) betOpen = false;
@@ -2110,6 +2115,7 @@ if (typeof module !== 'undefined') module.exports = E;
   $('#board').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ghostClick(e); } });
   $('#btnPass').addEventListener('click', humanPass);
   $('#btnSing').addEventListener('click', function () {
+    if (G && G.mp && MP && MP.auto) { mpAct('mp-back', this); return; }
     if (G.H.turn !== 0) return;
     betOpen = !betOpen; if (betOpen) callMode = false; renderSeats(); renderMe();
   });
@@ -3054,7 +3060,7 @@ if (typeof module !== 'undefined') module.exports = E;
         code = ''; for (var i = 0; i < 5; i++) code += MPABC[Math.floor(Math.random() * MPABC.length)];
         try {
           var r = await db.runTransaction(db.ref(FB.rt, 'rooms/' + code + '/meta'), function (cur) {
-            return cur === null ? { host: FB.user.uid, status: 'lobby', clock: 10, lvl: 'medio', match: 0, mate: '', t: Date.now() } : undefined;
+            return cur === null ? { host: FB.user.uid, status: 'lobby', clock: 15, lvl: 'medio', match: 0, mate: '', t: Date.now() } : undefined;
           }, { applyLocally: false });
           ok = r.committed;
         } catch (e) { if (t === 5) throw e; }
@@ -3175,7 +3181,7 @@ if (typeof module !== 'undefined') module.exports = E;
       '<div class="code" aria-label="Código de la mesa">' + MP.code + '</div>' +
       '<div class="acts"><button type="button" data-act="mp-copy">Copiar link</button>' + (navigator.share ? '<button type="button" data-act="mp-share">Compartir</button>' : '') + '</div>' +
       '<p class="note">Pasa este código o el link a tus amigos. Cada uno necesita su cuenta y su alias.</p>' + rows +
-      '<h3>Reloj por jugada</h3>' + opts('mp-clock', m.clock || 0, [[8, '8 s'], [10, '10 s'], [15, '15 s'], [0, 'Sin reloj']]) +
+      '<h3>Reloj por jugada</h3>' + opts('mp-clock', m.clock || 0, [[15, '15 s'], [20, '20 s'], [0, 'Sin reloj']]) +
       '<h3>Nivel de los bots</h3>' + opts('mp-lvl', m.lvl || 'medio', [['facil', 'Fácil'], ['medio', 'Medio'], ['experto', 'Experto']]) +
       '<div class="msg" id="mpMsg" role="status"></div>' +
       (host ? '' : '<p class="note">Esperando a que el anfitrión empiece la partida.</p>') +
@@ -3211,8 +3217,8 @@ if (typeof module !== 'undefined') module.exports = E;
       else mpMsg(link, true);
     }
     else if (a === 'mp-share') { try { navigator.share({ title: 'Domino Bravo', text: 'Te invito a mi mesa de Domino Bravo. Código: ' + MP.code, url: mpLink() }).catch(function () {}); } catch (e) { /* idem */ } }
-    else if (a === 'mp-back' && MP.sec) { closeModal(); srvCall('olBack', { code: MP.code }).catch(function () { toast('No pude avisar a la mesa. Revisa tu conexión.', 'bad'); }); }
-    else if (a === 'mp-back') { MP.auto = false; MP.strikes = 0; mpTell(); closeModal(); if (G && G.H && !G.H.over) step(); }
+    else if (a === 'mp-back' && MP.sec) { closeModal(); MP.auto = false; if (G && G.H) { renderMe(); renderSeats(); } srvCall('olBack', { code: MP.code }).catch(function () { toast('No pude avisar a la mesa. Revisa tu conexión.', 'bad'); }); }
+    else if (a === 'mp-back') { MP.auto = false; MP.strikes = 0; mpTell(); closeModal(); if (G && G.H && !G.H.over) step(); else if (G && G.H) renderMe(); }
     else if (a === 'mp-next') { if (!mpOnline()) mpNext(); }
     else if (!MP.host) return;
     else if (a === 'mp-mate') db.update(rref('meta'), { mate: MP.meta.mate === b.dataset.u ? '' : b.dataset.u });
@@ -3521,7 +3527,7 @@ if (typeof module !== 'undefined') module.exports = E;
     { e: 50, r: 0, lvl: 'medio' }, { e: 100, r: 1050, lvl: 'medio' }, { e: 200, r: 1150, lvl: 'experto' },
     { e: 400, r: 1300, lvl: 'experto' }, { e: 800, r: 1500, lvl: 'leyenda' }, { e: 1500, r: 1800, lvl: 'leyenda' }
   ];
-  var OL_WAIT = 20000, OL_CLOCK = 10, OL_GRACE = 2500, OL_NEXT = 5000, MP_NEXT = 15000, olCancel = false;
+  var OL_WAIT = 20000, OL_CLOCK = 15, OL_GRACE = 2500, OL_NEXT = 5000, MP_NEXT = 15000, olCancel = false;
   function olHost() { /* (mesas en línea viejas, sin servidor: ya no se usan) */ }
   var OLK = 'domino-bravo-olmesa', PH = [-9, -9];
   function olPrize(e) { return Math.round(e * 2 * 0.9); }

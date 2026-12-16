@@ -149,14 +149,13 @@ function log() { console.log.apply(console, ['[' + new Date().toISOString().slic
         if (!G || !G.mp || !G.H) return { none: true };
         var H = G.H, leak = false;
         if (!H.over) for (var p = 1; p < 4; p++) H.hands[p].forEach(function (t) { if (t[0] !== -9) leak = true; });
-        var modal = !document.getElementById('modal').hidden && document.querySelector('#modalCard [data-act="mp-back"]');
-        if (modal) return { back: true, leak: leak };
+        if (MP.auto) { document.getElementById('modal').hidden || document.querySelector('#modalCard [data-act="mp-back"]') ? 0 : 0; var bs = document.getElementById('btnSing'); return { back: bs && bs.textContent === 'Volver a jugar' && !bs.disabled && !bs.hidden, leak: leak }; }
         if (H.over || H.turn !== 0 || MP.pending || MP.auto) return { leak: leak };
         var lm = E.legalMoves(H, 0);
         return { lm: lm, leak: leak, n: H.hands[0].length };
       }).catch(function () { return { none: true }; });
       if (s.leak) leaks++;
-      if (s.back) { backs++; await pg.page.evaluate(function () { document.querySelector('#modalCard [data-act="mp-back"]').click(); }); continue; }
+      if (s.back) { backs++; await pg.page.evaluate(function () { var m = document.querySelector('#modalCard [data-act="mp-back"]'); if (m) document.getElementById('modal').hidden = true; document.getElementById('btnSing').click(); }); continue; }
       if (!s.lm || !s.lm.length) continue;
       if (pg.uid === 'C') { // C deja pasar el reloj en sus 3 primeros turnos: el servidor juega por ella y luego pone un bot
         pg.slept = pg.slept || new Set();

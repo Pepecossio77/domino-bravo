@@ -52,7 +52,7 @@ const OL = [
   { e: 50, r: 0, lvl: 'medio' }, { e: 100, r: 1050, lvl: 'medio' }, { e: 200, r: 1150, lvl: 'experto' },
   { e: 400, r: 1300, lvl: 'experto' }, { e: 800, r: 1500, lvl: 'leyenda' }, { e: 1500, r: 1800, lvl: 'leyenda' }
 ];
-const OL_WAIT = 20000, OL_CLOCK = 10, OL_NEXT = 5000;
+const OL_WAIT = 20000, OL_CLOCK = 15, OL_NEXT = 5000;
 const START_COINS = 500;
 const DAILY = [50, 60, 70, 80, 85, 90, 100];
 
